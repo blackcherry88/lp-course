@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 13 — Farkas' lemma: fencing a point off from a cone</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface-0: #f4f3f0;
+  --surface-1: #fcfcfb;
+  --surface-2: #efeeea;
+  --border: #dddcd6;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #85847e;
+  --grid: #e6e5e0;
+  --series-1: #2a78d6;   /* cone / generators */
+  --series-2: #eb6834;   /* point b           */
+  --series-3: #1baf7a;   /* hyperplane / a    */
+  --accent-bg: #e8f0fb;
+  --good: #0a7a33;
+  --bad: #c0362c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-0: #121211;
+    --surface-1: #1a1a19;
+    --surface-2: #242422;
+    --border: #3a3a37;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #8f8e86;
+    --grid: #2c2c2a;
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-3: #199e70;
+    --accent-bg: #1d2a3b;
+    --good: #4cc46f;
+    --bad: #f07a6e;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--surface-0); color: var(--text-primary);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 940px; margin: 0 auto; padding: 32px 20px 80px; }
+h1 { font-size: 2.1rem; line-height: 1.2; margin: 0 0 6px; }
+h2 { font-size: 1.45rem; margin: 0 0 4px; }
+h3 { font-size: 1.1rem; margin: 22px 0 6px; }
+.kicker { text-transform: uppercase; letter-spacing: .08em; font-size: .78rem; color: var(--text-muted); font-weight: 600; }
+.sub { color: var(--text-secondary); margin-top: 0; }
+section.card {
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+  padding: 24px 26px; margin: 22px 0;
+}
+.big-idea {
+  background: var(--accent-bg); border-radius: 10px; padding: 16px 20px; margin: 16px 0;
+  font-size: 1.08rem;
+}
+.callout { border-left: 4px solid var(--series-1); background: var(--surface-2); padding: 10px 16px; border-radius: 0 8px 8px 0; margin: 14px 0; }
+.callout.warn { border-left-color: var(--series-2); }
+.callout.link { border-left-color: var(--series-3); }
+pre, code, .lp { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-size: .92em; }
+pre { background: var(--surface-2); padding: 14px 16px; border-radius: 8px; overflow-x: auto; font-size: .88rem; line-height: 1.5; }
+.lp { background: var(--surface-2); padding: 12px 16px; border-radius: 8px; white-space: pre; overflow-x: auto; font-size: .95rem; line-height: 1.55; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: .94rem; }
+th, td { border-bottom: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { color: var(--text-secondary); font-weight: 600; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.toc { columns: 2; padding-left: 20px; }
+@media (max-width: 600px) { .toc { columns: 1; } }
+.toc li { margin: 2px 0; }
+a { color: var(--series-1); }
+.controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 22px; margin: 12px 0; }
+.ctl label { display: flex; justify-content: space-between; font-size: .9rem; color: var(--text-secondary); }
+.ctl label b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+input[type=range] { width: 100%; accent-color: var(--series-1); }
+button {
+  font: inherit; font-size: .88rem; padding: 5px 12px; border-radius: 6px; cursor: pointer;
+  background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); margin: 2px 4px 2px 0;
+}
+button:hover { border-color: var(--text-muted); }
+button.on { border-color: var(--series-3); box-shadow: inset 0 0 0 1px var(--series-3); }
+.readout { background: var(--surface-2); border-radius: 8px; padding: 12px 16px; margin: 10px 0; }
+.ok { color: var(--good); font-weight: 600; }
+.no { color: var(--bad); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .85rem; color: var(--text-secondary); margin: 6px 0; }
+.legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; background: var(--sw); }
+.legend span.dot::before { width: 9px; height: 9px; border-radius: 50%; }
+.legend span.area::before { width: 14px; height: 10px; border-radius: 2px; opacity: .35; }
+svg { display: block; width: 100%; height: auto; touch-action: none; }
+svg text { font-family: system-ui, sans-serif; }
+.chart { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; }
+.lab { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 800px) { .lab { grid-template-columns: 1fr; } }
+details { background: var(--surface-2); border-radius: 8px; padding: 8px 14px; margin: 8px 0; }
+details summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: 6px; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+.mini { background: var(--surface-2); border-radius: 8px; padding: 12px 14px; font-size: .93rem; }
+.mini b { display: block; margin-bottom: 4px; }
+.hl { background: var(--accent-bg); font-weight: 600; }
+.small { font-size: .86rem; color: var(--text-secondary); }
+.bar-wrap { height: 14px; background: var(--grid); border-radius: 7px; position: relative; overflow: hidden; margin: 6px 0 2px; }
+.bar-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--series-2); border-radius: 7px; transition: width .15s; }
+.bar-mark { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text-primary); }
+.steps { counter-reset: s; list-style: none; padding-left: 0; }
+.steps li { counter-increment: s; position: relative; padding-left: 34px; margin: 10px 0; }
+.steps li::before {
+  content: counter(s); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent-bg); color: var(--series-1); font-weight: 700; font-size: .85rem; text-align: center; line-height: 24px;
+}
+</style>
+</head>
+<body>
+<main>
+
+<div class="kicker">LP course · Day 13</div>
+<h1>Farkas' lemma: fencing a point off from a cone</h1>
+<p class="sub">Day 12 ended with Farkas' lemma as the certificate that proves infeasibility. Today we open it up. It is a hyperplane separation theorem for one particular pair of shapes: a cone and a point. The notes follow <a href="https://www.youtube.com/watch?v=HHMo9OMmTuQ">IIT Kanpur NPTEL, Lecture 25 — Farkas Lemma</a>, chapter by chapter, with an interactive lab to play with.</p>
+
+<div class="big-idea">
+<b>The idea in one sentence.</b> Take vectors x₁, …, x_k. Either b is a non-negative combination of them, or there is a hyperplane <b>through the origin</b> with every xᵢ on one side and b strictly on the other. Exactly one of the two holds.
+</div>
+
+<ol class="toc">
+  <li><a href="#recap">Recap · Hyperplane separation</a></li>
+  <li><a href="#special">What is special about cones</a></li>
+  <li><a href="#scale">Why the offset β doesn't matter</a></li>
+  <li><a href="#statement">The algebraic statement</a></li>
+  <li><a href="#lab">Interactive lab: cone vs point</a></li>
+  <li><a href="#reading">Reading the equations as geometry</a></li>
+  <li><a href="#proof">The proof (easy and hard directions)</a></li>
+  <li><a href="#variants">Variants you'll meet in LP</a></li>
+  <li><a href="#python">Checking it in Python</a></li>
+  <li><a href="#quiz">Self-check</a></li>
+</ol>
+
+<!-- ============================================================ -->
+<section class="card" id="recap">
+<div class="kicker">Chapter 1 · Recap</div>
+<h2>Hyperplane separation in one picture</h2>
+<p>Take two convex bodies that don't intersect. You can always draw a hyperplane between them. Depending on the shapes, the separation is <b>weak</b> (the bodies may touch the hyperplane) or <b>strict</b> (neither touches it).</p>
+<p>The version proved earlier in the course: if a point p lies <b>outside</b> a closed convex set K, there is a <b>strict</b> separation:</p>
+<div class="lp">∃ a, β :   aᵀx ≤ β  for every x ∈ K,    and    aᵀp &gt; β</div>
+<p>There are many separation theorems, one for each choice of shapes and strictness. Farkas' lemma is the one that matters most for LP.</p>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="special">
+<div class="kicker">Chapter 2–3 · Geometry</div>
+<h2>Farkas = separation between a cone and a point</h2>
+<p>Farkas' lemma says that for a <b>point outside a cone</b>, there is a hyperplane <b>through the origin</b> that separates the two. It differs from the general theorem in two ways:</p>
+<div class="two">
+<div class="mini"><b>1 · A special convex body</b>The set is a <em>finitely generated convex cone</em>: all non-negative combinations of finitely many vectors. It is unbounded and always contains the origin.</div>
+<div class="mini"><b>2 · A special hyperplane</b>The hyperplane passes <b>through the origin</b> (offset β = 0). The separation is <b>not strict</b> on the cone's side, since the origin is in the cone and lies on the hyperplane.</div>
+</div>
+<p>The lecture gives two routes to Farkas. One derives it from the point-vs-convex-set theorem above (the exercise in the next section). The other is a fresh algebraic proof using Weyl's theorem (the <a href="#proof">proof section</a>).</p>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="scale">
+<div class="kicker">Chapter 4–5 · The key trick</div>
+<h2>For a cone, the offset β doesn't matter</h2>
+<p>Suppose a cone K satisfies <code>aᵀx ≤ 2</code> for every x ∈ K. The lecture's claim is that it then also satisfies <code>aᵀx ≤ 1</code>, <code>aᵀx ≤ 0.5</code>, and in fact <code>aᵀx ≤ 0</code>.</p>
+<p><b>Why:</b> a cone is closed under scaling. If x₀ ∈ K then t·x₀ ∈ K for every t ≥ 0. Suppose some x₀ had even a tiny positive value, say aᵀx₀ = 0.01. Then multiply it by a million: aᵀ(t·x₀) = t · 0.01 blows past 2. So no point of K can have aᵀx &gt; 0.</p>
+
+<h3>Try it: scale a point of the cone</h3>
+<div class="controls">
+  <div class="ctl"><label>s = aᵀx₀ for some x₀ in the cone <b id="sv"></b></label><input type="range" id="s" min="-1" max="1" step="0.01" value="0.01"></div>
+  <div class="ctl"><label>scale factor t (log scale) <b id="tv"></b></label><input type="range" id="t" min="0" max="6" step="0.01" value="0"></div>
+</div>
+<div class="bar-wrap"><div class="bar-fill" id="scaleBar"></div><div class="bar-mark" id="scaleMark"></div></div>
+<div class="readout" id="scaleOut"></div>
+<p class="small">The bar shows aᵀ(t·x₀) on a scale from −4 to 4. The black tick is the claimed bound 2.</p>
+
+<div class="big-idea">For a cone, <code>sup { aᵀx : x ∈ K }</code> is either <b>0</b> or <b>+∞</b>. Nothing in between. If anything is positive you can reach every positive number. If anything is negative you can reach the whole negative half-line.</div>
+
+<details>
+<summary>Exercise from the lecture: turn a strict separation into one through the origin</summary>
+<p>Let K be a convex cone and b ∉ K. The point-vs-convex-set theorem gives a, β with aᵀx ≤ β for all x ∈ K and aᵀb &gt; β.</p>
+<ol class="steps">
+  <li><b>β ≥ 0.</b> The origin is in K, so aᵀ0 = 0 ≤ β.</li>
+  <li><b>aᵀx ≤ 0 on all of K.</b> If some x ∈ K had aᵀx &gt; 0, scaling it would break aᵀx ≤ β. This is the trick above.</li>
+  <li><b>aᵀb &gt; 0.</b> aᵀb &gt; β ≥ 0.</li>
+</ol>
+<p>So the shifted hyperplane <code>aᵀx = 0</code> still separates. It passes through the origin, the whole cone lies in aᵀx ≤ 0, and b lies strictly in aᵀx &gt; 0. The proof just sets β to 0.</p>
+</details>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="statement">
+<div class="kicker">Chapter 5 &amp; 7 · Algebra</div>
+<h2>The algebraic statement</h2>
+<p>Take k vectors x₁, …, x_k ∈ ℝⁿ and put them as columns of a matrix:</p>
+<div class="lp">C = [ x₁  x₂  …  x_k ]   (n × k)          cone(C) = { Cα : α ∈ ℝᵏ₊ }</div>
+<p>Here <b>k</b> is the number of vectors and <b>n</b> is the dimension of the space. α = (α₁, …, α_k) are the coefficients, and <code>α ∈ ℝᵏ₊</code> is shorthand for "every αᵢ ≥ 0".</p>
+
+<div class="callout"><b>Farkas' lemma.</b> For C ∈ ℝ<sup>n×k</sup> and b ∈ ℝⁿ, <b>exactly one</b> of these holds:<br>
+<b>(I)</b> &nbsp;∃ α ≥ 0 with <code>Cα = b</code> &nbsp;&nbsp;— b is inside the cone;<br>
+<b>(II)</b> ∃ a ∈ ℝⁿ with <code>aᵀC ≤ 0</code> and <code>aᵀb &gt; 0</code> &nbsp;&nbsp;— a hyperplane separates b from the cone.</div>
+
+<p>This has the same shape as every separation theorem: <em>either the two bodies intersect, or a hyperplane separates them</em>. In (I), the point b intersects the cone. In (II), the hyperplane is <code>aᵀx = 0</code>.</p>
+<p class="small">Day 12 wrote the same lemma with A for C, x for α and y for a: Ax = b, x ≥ 0, or Aᵀy ≤ 0 with b·y &gt; 0. Only the letters change.</p>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="lab">
+<div class="kicker">Interactive</div>
+<h2>Lab: is b in the cone, or can you fence it off?</h2>
+<p>Drag the <b style="color:var(--series-1)">blue generators</b> xᵢ and the <b style="color:var(--series-2)">orange point b</b>. The lab always shows one of the two alternatives. If b is in the cone, you see the non-negative combination α. If not, you see a certificate a and its hyperplane through the origin.</p>
+<div class="legend">
+  <span class="area" style="--sw: var(--series-1)">cone(C)</span>
+  <span style="--sw: var(--series-1)">generators xᵢ</span>
+  <span class="dot" style="--sw: var(--series-2)">point b</span>
+  <span style="--sw: var(--series-3)">hyperplane aᵀx = 0 and normal a</span>
+  <span class="area" style="--sw: var(--series-2)">side aᵀx &gt; 0</span>
+</div>
+<div class="lab">
+  <div>
+    <svg id="labSvg" class="chart" viewBox="0 0 520 520" aria-label="Cone generated by draggable vectors, with a draggable point b and a separating hyperplane"></svg>
+    <div style="margin-top:8px">
+      <button id="addGen">+ generator</button>
+      <button id="delGen">− generator</button>
+      <span class="small">presets:</span>
+      <button data-preset="quad">quadrant</button>
+      <button data-preset="narrow">narrow cone</button>
+      <button data-preset="plane">whole plane</button>
+    </div>
+    <div style="margin-top:4px">
+      <span class="small">certificate shown:</span>
+      <button id="mFacet" class="on">violated row of A (Weyl proof)</button>
+      <button id="mProj">b − projection (separation proof)</button>
+    </div>
+  </div>
+  <div>
+    <div class="readout" id="labOut"></div>
+    <div id="labTable"></div>
+  </div>
+</div>
+<h3>Things to try</h3>
+<ul>
+  <li>Drag b across a cone edge. The answer switches between (I) and (II), and never shows both.</li>
+  <li>When b is outside, check the table: every aᵀxᵢ is ≤ 0, and one of them is exactly 0 (that generator lies <em>on</em> the hyperplane).</li>
+  <li>Switch the certificate mode. The two certificates usually differ. Certificates aren't unique, and any a that passes the two checks is a valid proof.</li>
+  <li>Press <b>whole plane</b>. When the generators surround the origin (no gap of 180° or more), b is always in the cone, and the H-description has no rows.</li>
+</ul>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="reading">
+<div class="kicker">Chapter 6 · Interpretation</div>
+<h2>Why aᵀC ≤ 0 says "the whole cone is on one side"</h2>
+<p>Alternative (II) looks like a pile of inequalities. Write out the vector inequality one coordinate at a time:</p>
+<div class="lp">aᵀC = ( aᵀx₁,  aᵀx₂,  …,  aᵀx_k ) ≤ 0      ⟺      aᵀxᵢ ≤ 0  for every generator i</div>
+<p>It only constrains the k generators. Any point of the cone is a combination with α ≥ 0, so the sign carries over:</p>
+<div class="lp">aᵀ(Cα) = α₁·(aᵀx₁) + … + α_k·(aᵀx_k) ≤ 0        (non-negative × non-positive, summed)</div>
+<p>So the <b>entire cone</b> lies in the half-space aᵀx ≤ 0, and aᵀb &gt; 0 puts b strictly on the other side. What looks like a set of equations is the hyperplane separation theorem.</p>
+<div class="callout link"><b>Practical upshot:</b> to check a claimed certificate you only test k + 1 numbers, aᵀx₁, …, aᵀx_k and aᵀb. You never have to reason about the infinitely many points of the cone.</div>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="proof">
+<div class="kicker">Chapter 8 · Proof</div>
+<h2>Proving "exactly one"</h2>
+<p>"Exactly one of (I), (II)" is really two claims:</p>
+<div class="two">
+<div class="mini"><b>Easy: both can't hold at once</b>i.e. (I) ⟹ not (II).</div>
+<div class="mini"><b>Hard: at least one holds</b>i.e. not (I) ⟹ (II). You must <em>build</em> the certificate a.</div>
+</div>
+
+<h3>Easy direction</h3>
+<p>Suppose (I) holds: b = Cα = α₁x₁ + … + α_k x_k with α ≥ 0. Take any a with aᵀC ≤ 0. Then</p>
+<div class="lp">aᵀb = aᵀCα = (aᵀC)·α ≤ 0          (a row vector ≤ 0 times a vector ≥ 0)</div>
+<p>so aᵀb &gt; 0 is impossible. In pictures: if b is <em>inside</em> the cone, no hyperplane can separate it from the cone. The equation and the picture say the same thing. When a proof feels hard, switch between the two views.</p>
+
+<h3>Hard direction: b ∉ cone(C) ⟹ a certificate exists</h3>
+<p>This uses a result from two classes earlier. A cone can be described in two ways:</p>
+<div class="two">
+<div class="mini"><b>V-description (generators)</b><code>cone(C) = { Cα : α ≥ 0 }</code><br>non-negative combinations of x₁, …, x_k</div>
+<div class="mini"><b>H-description (inequalities)</b><code>cone(C) = { x : Ax ≤ 0 }</code><br>finitely many half-spaces, all through the origin</div>
+</div>
+<p><b>Weyl's theorem</b> says every finitely generated convex cone has an H-description, and Fourier–Motzkin elimination is how you compute it. Why is the right-hand side 0 and not some b? The set {Ax ≤ b} with b ≠ 0 is generally not closed under scaling, so it can't be a cone. A cone needs <code>Ax ≤ 0</code>, which is the scaling trick again.</p>
+<ol class="steps">
+  <li>By Weyl, there is a matrix A with <code>cone(C) = { x : Ax ≤ 0 }</code>.</li>
+  <li>b ∉ cone(C), so b violates <em>some</em> row: there is a row aᵀ of A with <b>aᵀb &gt; 0</b>.</li>
+  <li>Each generator xᵢ is in the cone (take α = eᵢ), so Axᵢ ≤ 0. In particular <b>aᵀxᵢ ≤ 0</b> for every i, i.e. aᵀC ≤ 0.</li>
+  <li>That row a is the certificate for (II). ∎</li>
+</ol>
+<div class="callout">The certificate is a <b>facet normal</b> of the cone, namely a row of A whose inequality b breaks. In the lab, the "violated row of A" mode shows exactly this.</div>
+
+<details>
+<summary>The other route: projection (the separation-theorem proof, made concrete)</summary>
+<p>Let p be the point of cone(C) closest to b, and set a = b − p. Since b ∉ cone(C), a ≠ 0. Two facts about projecting onto a closed convex cone:</p>
+<ul>
+  <li>aᵀp = 0. Moving p along its own ray (toward 0 or away) can't get closer to b.</li>
+  <li>aᵀx ≤ 0 for every x in the cone. Otherwise moving from p toward x would get closer to b.</li>
+</ul>
+<p>Then aᵀb = aᵀ(a + p) = ‖a‖² &gt; 0. This is the "b − projection" mode in the lab.</p>
+</details>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="variants">
+<div class="kicker">Beyond the lecture</div>
+<h2>Variants you'll meet in LP</h2>
+<p>All of these are the same lemma after rewriting the system into the form Cα = b, α ≥ 0:</p>
+<table>
+  <tr><th>system has a solution …</th><th>… or (exactly one) this certificate exists</th><th>used for</th></tr>
+  <tr><td><code>Cα = b, α ≥ 0</code></td><td><code>aᵀC ≤ 0, aᵀb &gt; 0</code></td><td>this lecture; Day 12 / Phase 1 certificates</td></tr>
+  <tr><td><code>Ax ≤ b</code> (x free)</td><td><code>y ≥ 0, Aᵀy = 0, bᵀy &lt; 0</code></td><td>infeasibility of inequality systems</td></tr>
+  <tr><td><code>Ax ≤ b, x ≥ 0</code></td><td><code>y ≥ 0, Aᵀy ≥ 0, bᵀy &lt; 0</code></td><td>infeasibility of a standard-form primal</td></tr>
+</table>
+<details>
+<summary>Derive row 2 from the lecture's version</summary>
+<p>Write x = x⁺ − x⁻ and add slacks s ≥ 0: <code>[A  −A  I]·(x⁺, x⁻, s) = b</code> with everything ≥ 0. That's form (I) with C = [A −A I]. Alternative (II) asks for a with</p>
+<div class="lp">aᵀA ≤ 0,   −aᵀA ≤ 0,   aᵀI ≤ 0,   aᵀb &gt; 0      ⟺      Aᵀa = 0,  a ≤ 0,  aᵀb &gt; 0</div>
+<p>Put y = −a. Then y ≥ 0, Aᵀy = 0 and bᵀy &lt; 0. Reading: a non-negative combination of the rows of Ax ≤ b gives <code>0ᵀx ≤ (negative)</code>, which is impossible. This is the same trick as Day 12's (−1, +1) certificate.</p>
+</details>
+<div class="callout link"><b>Next step: strong duality.</b> Farkas' lemma is what you need to prove z* = w*. If the dual couldn't reach the primal's optimum value, a Farkas certificate would exist for a system built from both LPs, and it would contradict optimality. Try writing that proof using row 3.</div>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="python">
+<div class="kicker">Code</div>
+<h2>Checking it in Python</h2>
+<p>Both alternatives are LPs, so <code>linprog</code> can decide which one holds. Alternative (II) is unbounded unless you cap aᵀb, so the code adds <code>aᵀb ≤ 1</code>.</p>
+<pre>import numpy as np
+from scipy.optimize import linprog
+
+def farkas(C, b):
+    """('in', alpha) with C@alpha = b, alpha >= 0   or   ('out', a) with a@C <= 0, a@b > 0."""
+    C, b = np.asarray(C, float), np.asarray(b, float)
+    n, k = C.shape
+    r = linprog(np.zeros(k), A_eq=C, b_eq=b, bounds=(0, None), method="highs")
+    if r.status == 0:
+        return "in", r.x
+    # max b·a  s.t.  Cᵀa <= 0,  b·a <= 1,  a free   (the cap keeps it bounded)
+    r = linprog(-b, A_ub=np.vstack([C.T, b]), b_ub=np.r_[np.zeros(k), 1],
+                bounds=(None, None), method="highs")
+    return "out", r.x
+
+C = [[1, 1],
+     [0, 1]]                 # generators (1,0) and (1,1) as columns
+farkas(C, [3, 1])            # ('in',  [2., 1.])        3,1 = 2·(1,0) + 1·(1,1)
+farkas(C, [-1, 2])           # ('out', [-0.333, 0.333])  a@C = [-0.333, 0],  a@b = 1</pre>
+<p class="small">Output checked with SciPy 1.18 from this course's venv. Notice that a@C has a 0 entry: the generator (1,1) lies on the separating hyperplane, as in the lab.</p>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="quiz">
+<div class="kicker">Self-check</div>
+<h2>Test yourself</h2>
+<details><summary>1. C = I (2×2), so the cone is the first quadrant, and b = (−1, 2). Which alternative holds? Give the witness.</summary>
+<p>(II). Take a = (−1, 0): aᵀC = (−1, 0) ≤ 0 and aᵀb = 1 &gt; 0. The hyperplane is the y-axis x₁ = 0.</p></details>
+<details><summary>2. Generators (1,0) and (1,1), b = (3,1). Which alternative?</summary>
+<p>(I). α = (2, 1) ≥ 0 since 2·(1,0) + 1·(1,1) = (3,1).</p></details>
+<details><summary>3. Why is aᵀb &gt; 0 strict, while aᵀC ≤ 0 is not?</summary>
+<p>If aᵀb ≥ 0 were allowed, a = 0 would always work and the lemma would say nothing. On the cone side, strict &lt; 0 is impossible because the origin is in the cone and gives aᵀ0 = 0.</p></details>
+<details><summary>4. A cone satisfies aᵀx ≤ 5 for all its points. What is the tightest bound you can state?</summary>
+<p>aᵀx ≤ 0. By the scaling argument, the sup over a cone is 0 or +∞, and it can't be +∞ because 5 bounds it.</p></details>
+<details><summary>5. In the hard direction, why must every generator xᵢ satisfy Axᵢ ≤ 0?</summary>
+<p>Each xᵢ is in the cone (choose α = eᵢ, the i-th unit vector), and the cone equals {x : Ax ≤ 0}. So every row of A, including the violated one, is ≤ 0 on every generator.</p></details>
+<details><summary>6. Can b and a single generator both lie on the hyperplane aᵀx = 0 in a valid certificate?</summary>
+<p>A generator can, and usually one does. b cannot, because (II) requires aᵀb &gt; 0 strictly.</p></details>
+</section>
+
+<p class="small">Source: IIT Kanpur NPTEL, "Lecture 25 — Farkas Lemma" (YouTube, Mar 2024). The variants table, Python check and lab go beyond the lecture.</p>
+
+</main>
+
+<script>
+/* ------------------------------------------------------------------
+   Helpers
+------------------------------------------------------------------- */
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const dot = (u, v) => u[0] * v[0] + u[1] * v[1];
+const cross = (u, v) => u[0] * v[1] - u[1] * v[0];
+const norm = u => Math.hypot(u[0], u[1]);
+const fmt = v => {
+  if (Math.abs(v) < 5e-4) return "0";
+  const r = Math.round(v * 100) / 100;
+  return (r < 0 ? "−" : "") + Math.abs(r).toString();
+};
+const vec = u => `(${fmt(u[0])}, ${fmt(u[1])})`;
+const EPS = 1e-9;
+
+/* ------------------------------------------------------------------
+   Scaling widget
+------------------------------------------------------------------- */
+function renderScale() {
+  const s = +document.getElementById("s").value;
+  const t = Math.pow(10, +document.getElementById("t").value);
+  const v = s * t;
+  document.getElementById("sv").textContent = fmt(s);
+  document.getElementById("tv").textContent = t < 10 ? t.toFixed(2) : Math.round(t).toLocaleString();
+  const pct = x => Math.max(0, Math.min(100, (x + 4) / 8 * 100));
+  document.getElementById("scaleBar").style.width = pct(v) + "%";
+  document.getElementById("scaleMark").style.left = pct(2) + "%";
+  const out = document.getElementById("scaleOut");
+  const vs = Math.abs(v) >= 1000 ? Math.round(v).toLocaleString() : fmt(v);
+  let msg = `aᵀ(t·x₀) = t · s = <b>${vs}</b>. `;
+  if (s > 0) {
+    const need = 2 / s;
+    msg += v > 2
+      ? `<span class="no">The bound aᵀx ≤ 2 is broken.</span> Any t &gt; ${need < 1000 ? fmt(need) : Math.round(need).toLocaleString()} breaks it. One positive value is enough to reach every positive number, so a cone with aᵀx ≤ 2 has no point with aᵀx &gt; 0.`
+      : `Still ≤ 2, but keep scaling. Every t &gt; ${need < 1000 ? fmt(need) : Math.round(need).toLocaleString()} breaks the bound.`;
+  } else if (s < 0) {
+    msg += `<span class="ok">Never exceeds 2.</span> Scaling only pushes it toward −∞, and the cone covers the whole ray toward −∞. That's fine for the bound.`;
+  } else {
+    msg += `<span class="ok">Stays 0 for every t.</span> x₀ lies on the hyperplane aᵀx = 0.`;
+  }
+  out.innerHTML = msg;
+}
+["s", "t"].forEach(id => document.getElementById(id).addEventListener("input", renderScale));
+
+/* ------------------------------------------------------------------
+   Cone lab — geometry
+------------------------------------------------------------------- */
+const PRESETS = {
+  quad:   { gens: [[4, 0], [0, 4]], b: [-2, 3] },
+  narrow: { gens: [[4, 1], [3, 3]], b: [1, 4] },
+  plane:  { gens: [[3, 1], [-2, 3], [-1, -3]], b: [-3, 2] },
+};
+const S = { gens: [[3.5, 1], [1, 3.5]], b: [-2, 3], mode: "facet" };
+const W = 520, PAD = 16, RANGE = 5;
+const sx = x => PAD + (x + RANGE) / (2 * RANGE) * (W - 2 * PAD);
+const sy = y => W - PAD - (y + RANGE) / (2 * RANGE) * (W - 2 * PAD);
+const ix = px => (px - PAD) / (W - 2 * PAD) * 2 * RANGE - RANGE;
+const iy = py => (W - PAD - py) / (W - 2 * PAD) * 2 * RANGE - RANGE;
+
+// Membership: in 2D any b in the cone is a non-negative combination of ≤ 2 generators (Carathéodory).
+function findAlpha(G, b) {
+  const k = G.length, alpha = new Array(k).fill(0);
+  if (norm(b) < EPS) return alpha;
+  for (let i = 0; i < k; i++) {
+    const g = G[i];
+    if (Math.abs(cross(g, b)) < 1e-7 * norm(g) * norm(b) && dot(g, b) > 0) {
+      alpha[i] = dot(g, b) / dot(g, g); return alpha;
+    }
+  }
+  for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) {
+    const d = cross(G[i], G[j]);
+    if (Math.abs(d) < EPS) continue;
+    const ai = cross(b, G[j]) / d, aj = cross(G[i], b) / d;
+    if (ai >= -1e-9 && aj >= -1e-9) {
+      alpha[i] = Math.max(0, ai); alpha[j] = Math.max(0, aj); return alpha;
+    }
+  }
+  return null;
+}
+
+// Angular structure of the cone: boundary rays u (start, ccw) and v (end), or "plane".
+function coneShape(G) {
+  const ang = G.map((g, i) => ({ i, t: Math.atan2(g[1], g[0]) })).sort((p, q) => p.t - q.t);
+  let best = -1, gap = -1;
+  for (let m = 0; m < ang.length; m++) {
+    const nxt = ang[(m + 1) % ang.length];
+    let g = nxt.t - ang[m].t;
+    if (m === ang.length - 1) g += 2 * Math.PI;
+    if (g > gap) { gap = g; best = m; }
+  }
+  if (gap < Math.PI - 1e-9) return { type: "plane" };
+  const vIdx = ang[best].i, uIdx = ang[(best + 1) % ang.length].i;
+  return { type: "sector", uIdx, vIdx, start: Math.atan2(G[uIdx][1], G[uIdx][0]), span: 2 * Math.PI - gap };
+}
+
+// H-description rows (unit outward facet normals) for a sector cone.
+function facets(G, shape) {
+  if (shape.type === "plane") return [];
+  const u = G[shape.uIdx], v = G[shape.vIdx];
+  const nu = [u[1] / norm(u), -u[0] / norm(u)];       // nu·x ≤ 0 keeps x ccw of u
+  const nv = [-v[1] / norm(v), v[0] / norm(v)];       // nv·x ≤ 0 keeps x cw of v
+  const rows = [{ a: nu, name: `facet along x${"₁₂₃₄₅"[shape.uIdx]}` }, { a: nv, name: `facet along x${"₁₂₃₄₅"[shape.vIdx]}` }];
+  if (shape.span < 1e-9) rows.push({ a: [-u[0] / norm(u), -u[1] / norm(u)], name: "ray cap" });
+  if (Math.abs(shape.span - Math.PI) < 1e-9) {
+    // exactly 180°: half-plane if some generator lies strictly inside, otherwise a line
+    const inside = G.some(g => dot(nu, g) < -1e-9);
+    if (!inside) rows.push({ a: [-nu[0], -nu[1]], name: "line cap" });
+  }
+  return rows;
+}
+
+function project(G, b) {
+  let best = [0, 0], bd = norm(b);
+  for (const g of G) {
+    const gh = [g[0] / norm(g), g[1] / norm(g)], t = Math.max(0, dot(b, gh));
+    const p = [t * gh[0], t * gh[1]], d = Math.hypot(b[0] - p[0], b[1] - p[1]);
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+const validCert = (G, b, a) => G.every(g => dot(a, g) <= 1e-7) && dot(a, b) > 1e-7;
+
+function analyze() {
+  const G = S.gens, b = S.b, shape = coneShape(G), rows = facets(G, shape);
+  const alpha = findAlpha(G, b);
+  if (alpha) return { inside: true, alpha, shape, rows };
+  const p = project(G, b), aProj = [b[0] - p[0], b[1] - p[1]];
+  let a = aProj, used = "proj", rowIdx = -1;
+  if (S.mode === "facet") {
+    let bestV = 1e-7;
+    rows.forEach((r, i) => { const val = dot(r.a, b); if (val > bestV && validCert(G, b, r.a)) { bestV = val; rowIdx = i; } });
+    if (rowIdx >= 0) { a = rows[rowIdx].a; used = "facet"; }
+  }
+  return { inside: false, a, p, used, rowIdx, shape, rows };
+}
+
+/* ------------------------------------------------------------------
+   Cone lab — drawing
+------------------------------------------------------------------- */
+const svg = document.getElementById("labSvg");
+function arrow(from, to, color, width, parent) {
+  const [x1, y1, x2, y2] = [sx(from[0]), sy(from[1]), sx(to[0]), sy(to[1])];
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  if (len < 1) return;
+  const ux = (x2 - x1) / len, uy = (y2 - y1) / len, h = 11;
+  el("line", { x1, y1, x2: x2 - ux * h * 0.8, y2: y2 - uy * h * 0.8, stroke: color, "stroke-width": width, "stroke-linecap": "round" }, parent);
+  el("path", { d: `M${x2},${y2} L${x2 - ux * h - uy * h * 0.45},${y2 - uy * h + ux * h * 0.45} L${x2 - ux * h + uy * h * 0.45},${y2 - uy * h - ux * h * 0.45} Z`, fill: color }, parent);
+}
+function label(pt, text, color, dx = 8, dy = -8, weight = 600) {
+  el("text", { x: sx(pt[0]) + dx, y: sy(pt[1]) + dy, "font-size": 13, fill: color, "font-weight": weight }, svg).textContent = text;
+}
+
+function renderLab() {
+  const c1 = css("--series-1"), c2 = css("--series-2"), c3 = css("--series-3");
+  const ink = css("--text-primary"), ink2 = css("--text-secondary"), grid = css("--grid"), surf = css("--surface-1");
+  svg.innerHTML = "";
+  const defs = el("defs", {}, svg);
+  const clip = el("clipPath", { id: "plot" }, defs);
+  el("rect", { x: PAD, y: PAD, width: W - 2 * PAD, height: W - 2 * PAD }, clip);
+  const g = el("g", { "clip-path": "url(#plot)" }, svg);
+
+  for (let k = -RANGE; k <= RANGE; k++) {
+    el("line", { x1: sx(k), y1: sy(-RANGE), x2: sx(k), y2: sy(RANGE), stroke: grid, "stroke-width": 1 }, g);
+    el("line", { x1: sx(-RANGE), y1: sy(k), x2: sx(RANGE), y2: sy(k), stroke: grid, "stroke-width": 1 }, g);
+  }
+  el("line", { x1: sx(-RANGE), y1: sy(0), x2: sx(RANGE), y2: sy(0), stroke: ink2, "stroke-width": 1 }, g);
+  el("line", { x1: sx(0), y1: sy(-RANGE), x2: sx(0), y2: sy(RANGE), stroke: ink2, "stroke-width": 1 }, g);
+
+  const res = analyze(), G = S.gens, b = S.b, BIG = 20;
+
+  // cone shading
+  if (res.shape.type === "plane") {
+    el("rect", { x: PAD, y: PAD, width: W - 2 * PAD, height: W - 2 * PAD, fill: c1, "fill-opacity": 0.14 }, g);
+  } else {
+    const pts = [[sx(0), sy(0)]], n = 48;
+    for (let s = 0; s <= n; s++) {
+      const t = res.shape.start + res.shape.span * s / n;
+      pts.push([sx(BIG * Math.cos(t)), sy(BIG * Math.sin(t))]);
+    }
+    el("polygon", { points: pts.map(p => p.join(",")).join(" "), fill: c1, "fill-opacity": 0.16, stroke: c1, "stroke-opacity": 0.5, "stroke-width": 1 }, g);
+  }
+
+  // certificate: half-space aᵀx > 0, hyperplane, normal
+  if (!res.inside) {
+    const a = res.a, an = [a[0] / norm(a), a[1] / norm(a)], d = [-an[1], an[0]];
+    const hp = [[BIG * d[0], BIG * d[1]], [BIG * d[0] + BIG * an[0], BIG * d[1] + BIG * an[1]],
+                [-BIG * d[0] + BIG * an[0], -BIG * d[1] + BIG * an[1]], [-BIG * d[0], -BIG * d[1]]];
+    el("polygon", { points: hp.map(p => `${sx(p[0])},${sy(p[1])}`).join(" "), fill: c2, "fill-opacity": 0.07 }, g);
+    el("line", { x1: sx(-BIG * d[0]), y1: sy(-BIG * d[1]), x2: sx(BIG * d[0]), y2: sy(BIG * d[1]), stroke: c3, "stroke-width": 2.5 }, g);
+    const tip = [2 * an[0], 2 * an[1]];
+    arrow([0, 0], tip, c3, 2.5, g);
+    label(tip, "a", c3, 6, 14);
+    if (res.used === "proj") {
+      el("line", { x1: sx(res.p[0]), y1: sy(res.p[1]), x2: sx(b[0]), y2: sy(b[1]), stroke: c3, "stroke-width": 1.5, "stroke-dasharray": "5 4" }, g);
+      el("circle", { cx: sx(res.p[0]), cy: sy(res.p[1]), r: 4, fill: c3 }, g);
+      label(res.p, "p", c3, 6, 16);
+    }
+  } else if (norm(b) > EPS) {
+    // path 0 → α_i x_i → b
+    let cur = [0, 0];
+    res.alpha.forEach((al, i) => {
+      if (al < 1e-9) return;
+      const nxt = [cur[0] + al * G[i][0], cur[1] + al * G[i][1]];
+      el("line", { x1: sx(cur[0]), y1: sy(cur[1]), x2: sx(nxt[0]), y2: sy(nxt[1]), stroke: c2, "stroke-width": 2, "stroke-dasharray": "6 4" }, g);
+      cur = nxt;
+    });
+  }
+
+  // generators
+  G.forEach((v, i) => {
+    arrow([0, 0], v, c1, 2.5, svg);
+    el("circle", { cx: sx(v[0]), cy: sy(v[1]), r: 7, fill: c1, stroke: surf, "stroke-width": 2, style: "cursor:grab" }, svg);
+    label(v, `x${"₁₂₃₄₅"[i]}`, c1);
+  });
+  // b
+  el("circle", { cx: sx(b[0]), cy: sy(b[1]), r: 8, fill: c2, stroke: surf, "stroke-width": 2, style: "cursor:grab" }, svg);
+  label(b, "b", c2);
+  el("circle", { cx: sx(0), cy: sy(0), r: 3, fill: ink }, svg);
+
+  renderLabText(res);
+}
+
+function renderLabText(res) {
+  const G = S.gens, b = S.b, out = document.getElementById("labOut"), tbl = document.getElementById("labTable");
+  const sub = i => "₁₂₃₄₅"[i];
+  let html;
+  if (res.inside) {
+    const terms = res.alpha.map((a, i) => a > 1e-9 ? `${fmt(a)}·x${sub(i)}` : null).filter(Boolean);
+    html = `<span class="ok">(I) holds: b is in the cone.</span><br>b = ${vec(b)} = ${terms.length ? terms.join(" + ") : "0"}<br>`
+         + `α = (${res.alpha.map(fmt).join(", ")}) ≥ 0. So (II) is impossible: any a with aᵀC ≤ 0 gives aᵀb = (aᵀC)α ≤ 0.`;
+  } else {
+    const how = res.used === "facet"
+      ? `a is the row of A (H-description) that b violates, as in the Weyl proof.`
+      : `a = b − p, where p is the closest point of the cone to b.`
+        + (S.mode === "facet" ? " (No single facet row works here, so the projection is used.)" : "");
+    html = `<span class="no">(I) fails: b is not in the cone.</span><br><span class="ok">(II) holds</span> with a = ${vec(res.a)}.<br>${how}`;
+  }
+  out.innerHTML = html;
+
+  // checks table
+  const a = res.inside ? null : res.a;
+  let t = "";
+  if (a) {
+    t += `<table><tr><th>check</th><th class="num">value</th><th>need</th><th></th></tr>`;
+    G.forEach((g, i) => {
+      const v = dot(a, g);
+      t += `<tr><td>aᵀx${sub(i)}</td><td class="num">${fmt(v)}</td><td>≤ 0</td><td class="${v <= 1e-7 ? "ok" : "no"}">${v <= 1e-7 ? "✓" : "✗"}</td></tr>`;
+    });
+    const vb = dot(a, b);
+    t += `<tr class="hl"><td>aᵀb</td><td class="num">${fmt(vb)}</td><td>&gt; 0</td><td class="${vb > 1e-7 ? "ok" : "no"}">${vb > 1e-7 ? "✓" : "✗"}</td></tr></table>`;
+  }
+  // H-description
+  if (res.rows.length === 0) {
+    t += `<p class="small"><b>H-description:</b> the generators leave no gap of 180° or more, so cone(C) = ℝ². A has no rows, and every b is inside.</p>`;
+  } else {
+    t += `<p class="small" style="margin-bottom:0"><b>H-description</b> cone(C) = { x : Ax ≤ 0 } with rows:</p><table>`
+       + `<tr><th>row of A</th><th class="num">aᵢᵀb</th><th></th></tr>`;
+    res.rows.forEach((r, i) => {
+      const v = dot(r.a, b), bad = v > 1e-7;
+      const isUsed = !res.inside && res.used === "facet" && i === res.rowIdx;
+      t += `<tr${isUsed ? ' class="hl"' : ""}><td>${vec(r.a)} <span class="small">${r.name}</span></td><td class="num">${fmt(v)}</td>`
+         + `<td class="${bad ? "no" : "ok"}">${bad ? "violated" : "ok"}</td></tr>`;
+    });
+    t += `</table><p class="small">Unit facet normals. b is in the cone exactly when no row is violated.</p>`;
+  }
+  tbl.innerHTML = t;
+}
+
+/* ------------------------------------------------------------------
+   Cone lab — interaction
+------------------------------------------------------------------- */
+let drag = null;
+function svgPoint(e) {
+  const r = svg.getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * W];
+}
+svg.addEventListener("pointerdown", e => {
+  const [px, py] = svgPoint(e);
+  const cands = [{ k: "b", p: S.b }, ...S.gens.map((g, i) => ({ k: i, p: g }))];
+  let best = null, bd = 22;
+  for (const c of cands) {
+    const d = Math.hypot(sx(c.p[0]) - px, sy(c.p[1]) - py);
+    if (d < bd) { bd = d; best = c.k; }
+  }
+  if (best === null) return;
+  drag = best; svg.setPointerCapture(e.pointerId); e.preventDefault();
+});
+svg.addEventListener("pointermove", e => {
+  if (drag === null) return;
+  const [px, py] = svgPoint(e);
+  const snap = v => Math.max(-RANGE + 0.25, Math.min(RANGE - 0.25, Math.round(v * 4) / 4));
+  const p = [snap(ix(px)), snap(iy(py))];
+  if (drag === "b") S.b = p;
+  else { if (norm(p) < 0.5) return; S.gens[drag] = p; }
+  renderLab();
+});
+const endDrag = () => { drag = null; };
+svg.addEventListener("pointerup", endDrag);
+svg.addEventListener("pointercancel", endDrag);
+
+document.getElementById("addGen").addEventListener("click", () => {
+  if (S.gens.length >= 5) return;
+  const t = Math.random() * 2 * Math.PI;
+  S.gens.push([Math.round(3 * Math.cos(t) * 4) / 4, Math.round(3 * Math.sin(t) * 4) / 4]);
+  renderLab();
+});
+document.getElementById("delGen").addEventListener("click", () => {
+  if (S.gens.length <= 1) return;
+  S.gens.pop(); renderLab();
+});
+document.querySelectorAll("[data-preset]").forEach(btn => btn.addEventListener("click", () => {
+  const p = PRESETS[btn.dataset.preset];
+  S.gens = p.gens.map(g => g.slice()); S.b = p.b.slice(); renderLab();
+}));
+const setMode = m => {
+  S.mode = m;
+  document.getElementById("mFacet").classList.toggle("on", m === "facet");
+  document.getElementById("mProj").classList.toggle("on", m === "proj");
+  renderLab();
+};
+document.getElementById("mFacet").addEventListener("click", () => setMode("facet"));
+document.getElementById("mProj").addEventListener("click", () => setMode("proj"));
+
+/* ------------------------------------------------------------------ */
+renderScale(); renderLab();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", renderLab);
+</script>
+</body>
+</html>

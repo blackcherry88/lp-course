@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 12 — Duality: every LP has a shadow</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface-0: #f4f3f0;
+  --surface-1: #fcfcfb;
+  --surface-2: #efeeea;
+  --border: #dddcd6;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #85847e;
+  --grid: #e6e5e0;
+  --series-1: #2a78d6;   /* pans  / primal */
+  --series-2: #eb6834;   /* decor / dual   */
+  --series-3: #1baf7a;   /* oven           */
+  --accent-bg: #e8f0fb;
+  --good: #0a7a33;
+  --bad: #c0362c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-0: #121211;
+    --surface-1: #1a1a19;
+    --surface-2: #242422;
+    --border: #3a3a37;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #8f8e86;
+    --grid: #2c2c2a;
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-3: #199e70;
+    --accent-bg: #1d2a3b;
+    --good: #4cc46f;
+    --bad: #f07a6e;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--surface-0); color: var(--text-primary);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 940px; margin: 0 auto; padding: 32px 20px 80px; }
+h1 { font-size: 2.1rem; line-height: 1.2; margin: 0 0 6px; }
+h2 { font-size: 1.45rem; margin: 0 0 4px; }
+h3 { font-size: 1.1rem; margin: 22px 0 6px; }
+.kicker { text-transform: uppercase; letter-spacing: .08em; font-size: .78rem; color: var(--text-muted); font-weight: 600; }
+.sub { color: var(--text-secondary); margin-top: 0; }
+section.card {
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+  padding: 24px 26px; margin: 22px 0;
+}
+.big-idea {
+  background: var(--accent-bg); border-radius: 10px; padding: 16px 20px; margin: 16px 0;
+  font-size: 1.08rem;
+}
+.callout { border-left: 4px solid var(--series-1); background: var(--surface-2); padding: 10px 16px; border-radius: 0 8px 8px 0; margin: 14px 0; }
+.callout.warn { border-left-color: var(--series-2); }
+.callout.link { border-left-color: var(--series-3); }
+pre, code, .lp { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-size: .92em; }
+pre { background: var(--surface-2); padding: 14px 16px; border-radius: 8px; overflow-x: auto; font-size: .88rem; line-height: 1.5; }
+.lp { background: var(--surface-2); padding: 12px 16px; border-radius: 8px; white-space: pre; overflow-x: auto; font-size: .95rem; line-height: 1.55; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: .94rem; }
+th, td { border-bottom: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { color: var(--text-secondary); font-weight: 600; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.toc { columns: 2; padding-left: 20px; }
+@media (max-width: 600px) { .toc { columns: 1; } }
+.toc li { margin: 2px 0; }
+a { color: var(--series-1); }
+.controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 22px; margin: 12px 0; }
+.ctl label { display: flex; justify-content: space-between; font-size: .9rem; color: var(--text-secondary); }
+.ctl label b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+input[type=range] { width: 100%; accent-color: var(--series-1); }
+button {
+  font: inherit; font-size: .88rem; padding: 5px 12px; border-radius: 6px; cursor: pointer;
+  background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); margin: 2px 4px 2px 0;
+}
+button:hover { border-color: var(--text-muted); }
+.readout { background: var(--surface-2); border-radius: 8px; padding: 12px 16px; margin: 10px 0; }
+.ok { color: var(--good); font-weight: 600; }
+.no { color: var(--bad); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .85rem; color: var(--text-secondary); margin: 6px 0; }
+.legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; background: var(--sw); }
+.legend span.dot::before { width: 9px; height: 9px; border-radius: 50%; }
+.legend span.dash::before { background: repeating-linear-gradient(90deg, var(--sw) 0 4px, transparent 4px 7px); }
+svg { display: block; width: 100%; height: auto; touch-action: none; }
+svg text { font-family: system-ui, sans-serif; }
+.chart { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; }
+#tip {
+  position: fixed; pointer-events: none; z-index: 10; display: none;
+  background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+  border-radius: 6px; padding: 6px 10px; font-size: .82rem; box-shadow: 0 4px 14px rgba(0,0,0,.15); white-space: nowrap;
+}
+details { background: var(--surface-2); border-radius: 8px; padding: 8px 14px; margin: 8px 0; }
+details summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: 6px; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+.mini { background: var(--surface-2); border-radius: 8px; padding: 12px 14px; font-size: .93rem; }
+.mini b { display: block; margin-bottom: 4px; }
+.hl { background: var(--accent-bg); font-weight: 600; }
+.bar-wrap { height: 14px; background: var(--grid); border-radius: 7px; position: relative; overflow: hidden; margin: 6px 0 2px; }
+.bar-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--series-2); border-radius: 7px; transition: width .15s; }
+.bar-mark { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text-primary); }
+.small { font-size: .86rem; color: var(--text-secondary); }
+.outcomes td, .outcomes th { text-align: center; }
+.outcomes td.y { color: var(--good); font-weight: 600; }
+.outcomes td.n { color: var(--text-muted); }
+</style>
+</head>
+<body>
+<div id="tip"></div>
+<main>
+
+<div class="kicker">LP course · Day 12</div>
+<h1>Duality: every LP has a shadow</h1>
+<p class="sub">Day 11 asked whether a feasible point exists at all. Today's question: once you have an optimum, how do you <em>prove</em> it, and what is each constraint worth? The answer is a second LP that comes paired with the first. This page builds the idea from seven angles. Each one is a different way to see the same object.</p>
+
+<div class="big-idea">
+<b>The idea in one sentence.</b> Every maximisation LP has a twin minimisation LP, its <b>dual</b>. Any feasible point of the dual gives an upper bound on the original. The best such bound equals the original's optimum exactly, and the dual's variables are <b>prices</b> on the original's constraints.
+</div>
+
+<ol class="toc">
+  <li><a href="#example">The running example</a></li>
+  <li><a href="#bound">Angle 1 · Proving a bound</a></li>
+  <li><a href="#econ">Angle 2 · A buyer for your resources</a></li>
+  <li><a href="#geo">Angle 3 · Forces and cones (interactive lab)</a></li>
+  <li><a href="#sens">Angle 4 · Prices as slopes</a></li>
+  <li><a href="#lagr">Angle 5 · A game with penalties</a></li>
+  <li><a href="#tableau">Angle 6 · The simplex bottom row</a></li>
+  <li><a href="#farkas">Angle 7 · Certificates of infeasibility (Day 11 link)</a></li>
+  <li><a href="#theorems">The theorems, and why they're true</a></li>
+  <li><a href="#recipe">Recipe: write any dual</a></li>
+  <li><a href="#code">Check it in scipy</a></li>
+  <li><a href="#where">Where duality shows up again</a></li>
+  <li><a href="#ex">Exercises</a></li>
+  <li><a href="#cheat">Cheat sheet</a></li>
+</ol>
+
+<!-- ============================================================ -->
+<section class="card" id="example">
+<div class="kicker">Setup</div>
+<h2>The running example: a tiny bakery</h2>
+<p>You bake <b>bread</b> (x₁ loaves) and <b>cake</b> (x₂ cakes). Bread earns $3 and cake earns $5. Three resources are limited:</p>
+<table>
+  <tr><th>resource</th><th class="num">per bread</th><th class="num">per cake</th><th class="num">available</th></tr>
+  <tr><td>bread pans</td><td class="num">1</td><td class="num">0</td><td class="num">4</td></tr>
+  <tr><td>decorating hours</td><td class="num">0</td><td class="num">2</td><td class="num">12</td></tr>
+  <tr><td>oven hours</td><td class="num">3</td><td class="num">2</td><td class="num">18</td></tr>
+</table>
+<div class="lp">(P)  max  3x₁ + 5x₂
+     s.t.  x₁        ≤  4     (pans)
+                2x₂  ≤ 12     (decor)
+          3x₁ + 2x₂  ≤ 18     (oven)
+           x₁, x₂ ≥ 0</div>
+<p>The optimum is <b>x* = (2, 6)</b> with profit <b>z* = 36</b>. The rest of the page asks how we can be <em>sure</em> of that, and what the answer tells us.</p>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="bound">
+<div class="kicker">Angle 1 · Logic</div>
+<h2>Proving that nobody can beat 36</h2>
+<p>Showing that 36 is <em>achievable</em> is easy: point at (2, 6). Showing that nothing does <em>better</em> is harder, because there are infinitely many plans to rule out. The trick is to <b>add up the constraints with non-negative weights</b> until the left side covers the profit.</p>
+<p>Try the oven constraint times 2.5:</p>
+<div class="lp">2.5 · (3x₁ + 2x₂) ≤ 2.5 · 18    →    7.5x₁ + 5x₂ ≤ 45</div>
+<p>Since x₁ ≥ 0, we know 3x₁ ≤ 7.5x₁. So <b>profit = 3x₁ + 5x₂ ≤ 7.5x₁ + 5x₂ ≤ 45</b> for <em>every</em> feasible plan. That is a proof that profit never exceeds 45, with no search needed. Can we push the bound lower by mixing in other constraints?</p>
+
+<h3>Rules for a valid bound</h3>
+<p>Pick a weight yᵢ for each constraint and add them up:</p>
+<div class="lp">y₁·(x₁) + y₂·(2x₂) + y₃·(3x₁ + 2x₂)  ≤  4y₁ + 12y₂ + 18y₃
+(y₁ + 3y₃)·x₁ + (2y₂ + 2y₃)·x₂       ≤  4y₁ + 12y₂ + 18y₃</div>
+<ol>
+  <li><b>yᵢ ≥ 0.</b> Multiplying a ≤ by a negative number flips it, so the sum would no longer be a valid inequality.</li>
+  <li><b>Coefficients must cover the profit:</b> y₁ + 3y₃ ≥ 3 and 2y₂ + 2y₃ ≥ 5. Then 3x₁ + 5x₂ ≤ (left side), because x ≥ 0.</li>
+  <li>The bound you get is <b>4y₁ + 12y₂ + 18y₃</b>. You want it as small as possible.</li>
+</ol>
+
+<h3>Try it: hunt for the best bound</h3>
+<div class="controls">
+  <div class="ctl"><label>y₁ — weight on pans <b id="yv1">0</b></label><input type="range" id="y1" min="0" max="4" step="0.1" value="0"></div>
+  <div class="ctl"><label>y₂ — weight on decor <b id="yv2">0</b></label><input type="range" id="y2" min="0" max="4" step="0.1" value="0"></div>
+  <div class="ctl"><label>y₃ — weight on oven <b id="yv3">2.5</b></label><input type="range" id="y3" min="0" max="4" step="0.1" value="2.5"></div>
+</div>
+<div>
+  Presets:
+  <button data-y="0,0,2.5">oven × 2.5</button>
+  <button data-y="1,1,1">(1, 1, 1)</button>
+  <button data-y="3,2.5,0">(3, 2.5, 0)</button>
+  <button data-y="0,2,1">(0, 2, 1)</button>
+  <button data-y="0,1.5,1">(0, 1.5, 1)</button>
+</div>
+<div class="readout" id="boundOut"></div>
+<p class="small">The bar shows your bound. The black tick is the true optimum, 36. A valid bound can never fall left of the tick, which is weak duality in action.</p>
+
+<h3>The best-bound search is itself an LP</h3>
+<div class="two">
+<div class="lp">(P)  max  3x₁ + 5x₂
+     s.t.  x₁        ≤  4
+                2x₂  ≤ 12
+          3x₁ + 2x₂  ≤ 18
+           x ≥ 0</div>
+<div class="lp">(D)  min  4y₁ + 12y₂ + 18y₃
+     s.t.  y₁       + 3y₃ ≥ 3
+               2y₂ + 2y₃ ≥ 5
+           y ≥ 0</div>
+</div>
+<p>Look at the shape. The constraint matrix got <b>transposed</b>: each column of P (one product) became a row of D. The right-hand sides and the objective <b>swapped roles</b>. max became min, and ≤ became ≥. The dual's optimum is <b>y* = (0, 1.5, 1)</b> with value <b>36</b>, so the best bound is tight.</p>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="econ">
+<div class="kicker">Angle 2 · Economics</div>
+<h2>A buyer for your resources</h2>
+<p>A rival offers to buy your whole stock of pans, decorating hours and oven hours, at a price of yᵢ dollars per unit. When should you accept?</p>
+<ul>
+  <li>One loaf of bread uses 1 pan and 3 oven hours. If you sold those resources instead, you'd get y₁ + 3y₃. You'd only give up baking bread if <b>y₁ + 3y₃ ≥ 3</b>.</li>
+  <li>One cake uses 2 decorating hours and 2 oven hours, so you need <b>2y₂ + 2y₃ ≥ 5</b>.</li>
+  <li>The rival wants to pay as little as possible in total: <b>min 4y₁ + 12y₂ + 18y₃</b>.</li>
+</ul>
+<p>That is exactly (D). At the optimum the rival pays <b>$36</b>, the same as your best profit. Resources are worth precisely what the best plan can earn from them.</p>
+
+<h3>Reading the prices y* = (0, 1.5, 1)</h3>
+<table>
+  <tr><th>resource</th><th class="num">used at x*</th><th class="num">available</th><th class="num">price yᵢ</th><th>why</th></tr>
+  <tr><td>pans</td><td class="num">2</td><td class="num">4</td><td class="num">0</td><td>Two pans sit idle. One more is worth nothing.</td></tr>
+  <tr><td>decor hours</td><td class="num">12</td><td class="num">12</td><td class="num">1.5</td><td>Fully used. One more hour adds $1.50 of profit.</td></tr>
+  <tr><td>oven hours</td><td class="num">18</td><td class="num">18</td><td class="num">1</td><td>Fully used. One more hour adds $1.</td></tr>
+</table>
+<p>These are <b>shadow prices</b>: the most you should pay to rent one more unit. Notice the pattern. <b>A slack resource has price 0. A positive price means the resource is fully used.</b> That pattern is called <em>complementary slackness</em>.</p>
+
+<h3>Pricing out a new product without re-solving</h3>
+<p>Prices let you judge a new product at once. Value the resources it would use at shadow prices (its <em>imputed cost</em>, (Aᵀy)ⱼ) and compare that with its profit:</p>
+<table>
+  <tr><th>new product</th><th>uses</th><th class="num">imputed cost</th><th class="num">profit</th><th>verdict</th></tr>
+  <tr><td>cookie</td><td>1 decor + 1 oven</td><td class="num">1.5 + 1 = 2.5</td><td class="num">1.2</td><td class="no">skip: it loses $1.30 per unit</td></tr>
+  <tr><td>pie</td><td>1 decor + 2 oven</td><td class="num">1.5 + 2 = 3.5</td><td class="num">4</td><td class="ok">worth adding: re-solve</td></tr>
+</table>
+<p>The gap c<sub>j</sub> − (Aᵀy)<sub>j</sub> is the product's <b>reduced cost</b>. Large LPs with millions of possible columns are solved by checking reduced costs this way (column generation).</p>
+
+<div class="callout link"><b>Day 7 link.</b> In the diet notebook you printed <code>-res.ineqlin.marginals</code> as "$ per extra unit of each nutrient". Those were dual variables. The diet dual has its own story: a <b>pill maker</b> sets a price per unit of each nutrient (y ≥ 0). No food may be cheaper than its nutrients bought as pills (Nᵀy ≤ cost), or you'd buy the food instead. Subject to that, the pill maker maximises revenue (need · y).</div>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="geo">
+<div class="kicker">Angle 3 · Geometry and physics</div>
+<h2>Forces and cones</h2>
+<p>Think of the objective vector <b>c</b> as a steady wind pushing a bead toward higher profit. The bead slides until it lodges against walls (the constraints). Each wall can only <b>push</b> back, along its normal aᵢ, with some strength yᵢ ≥ 0. A wall cannot pull, so yᵢ ≥ 0. At rest, the forces balance:</p>
+<div class="lp">c = y₁a₁ + y₂a₂ + y₃a₃   (+ push from the x ≥ 0 walls)        with yᵢ ≥ 0</div>
+<ul>
+  <li>Only walls the bead <b>touches</b> can push. That is complementary slackness again.</li>
+  <li>Balance is possible exactly when <b>c lies inside the cone</b> spanned by the normals of the touching walls. That cone condition is what optimality means, in pictures.</li>
+  <li>The push strengths are the dual variables.</li>
+</ul>
+
+<div class="legend">
+  <span style="--sw: var(--series-1)">pans: x₁ ≤ b₁</span>
+  <span style="--sw: var(--series-2)">decor: 2x₂ ≤ b₂</span>
+  <span style="--sw: var(--series-3)">oven: 3x₁ + 2x₂ ≤ b₃</span>
+  <span style="--sw: var(--text-primary)">c (objective)</span>
+  <span class="dash" style="--sw: var(--text-secondary)">profit isoline through x*</span>
+</div>
+<svg id="geoSvg" class="chart" viewBox="0 0 520 470" aria-label="Feasible region with objective and wall forces"></svg>
+
+<div class="controls">
+  <div class="ctl"><label>c₁ — bread profit <b id="cv1"></b></label><input type="range" id="c1" min="0.5" max="10" step="0.25" value="3"></div>
+  <div class="ctl"><label>c₂ — cake profit <b id="cv2"></b></label><input type="range" id="c2" min="0.5" max="10" step="0.25" value="5"></div>
+  <div class="ctl"><label>b₁ — pans <b id="bv1"></b></label><input type="range" id="b1" min="0" max="8" step="0.5" value="4"></div>
+  <div class="ctl"><label>b₂ — decor hours <b id="bv2"></b></label><input type="range" id="b2" min="0" max="20" step="0.5" value="12"></div>
+  <div class="ctl"><label>b₃ — oven hours <b id="bv3"></b></label><input type="range" id="b3" min="0" max="30" step="0.5" value="18"></div>
+  <div class="ctl" style="align-self:end"><button id="resetLab">reset to bakery</button></div>
+</div>
+<div class="readout" id="labOut"></div>
+
+<h3>Things to try</h3>
+<ul>
+  <li><b>Raise c₁</b> (bread more profitable). c rotates toward the x₁ axis. Once it leaves the shaded cone, the bead rolls to the next corner and a different pair of walls carries the load.</li>
+  <li><b>Drop b₁ to 1.5.</b> The pans wall now touches the bead, so y₁ becomes positive. Pans are now scarce.</li>
+  <li><b>Set c = (3, 2)</b>, parallel to the oven wall. A whole edge is optimal. The primal has many optimal x, and only one wall pushes.</li>
+  <li><b>Set b₃ = 12 or 24.</b> Three walls meet at x*, a <em>degenerate</em> vertex (Day 10). The force split is no longer unique, so the dual has many optimal y.</li>
+</ul>
+<div class="callout"><b>Why strong duality is true, in one picture.</b> If c were <em>outside</em> the cone at a corner, some direction would raise profit without leaving the region, and the corner wouldn't be optimal. So at an optimal corner c is inside the cone. The cone weights then form a feasible y, and its dual value is b·y = Σ yᵢbᵢ = Σ yᵢ(aᵢ·x*) = c·x*. The algebraic version of "outside the cone means there is an escape direction" is Farkas' lemma.</div>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="sens">
+<div class="kicker">Angle 4 · Calculus</div>
+<h2>Prices are slopes</h2>
+<p>Fix everything except one resource level bᵢ and plot the optimal profit z*(bᵢ). You get a <b>piecewise-linear, concave</b> curve, and <b>its slope is yᵢ</b>. The shadow price is a derivative: the dollars per extra unit.</p>
+<ul>
+  <li><b>Linear pieces:</b> while the same walls stay active (the basis doesn't change), x* moves linearly with b, so z* does too.</li>
+  <li><b>Concave:</b> diminishing returns. Each extra unit is worth no more than the last. Eventually the resource stops being the bottleneck and its price drops to 0.</li>
+  <li><b>Kinks:</b> at a basis change the left and right slopes differ. Exactly at the kink the vertex is degenerate and any slope in between is a valid dual price.</li>
+</ul>
+<div>
+  Vary:
+  <label><input type="radio" name="sres" value="0"> pans b₁</label>
+  <label><input type="radio" name="sres" value="1"> decor b₂</label>
+  <label><input type="radio" name="sres" value="2" checked> oven b₃</label>
+</div>
+<div class="legend">
+  <span id="sensLegend" style="--sw: var(--series-3)">z*(b) optimal profit</span>
+  <span class="dash" style="--sw: var(--text-primary)">tangent, slope = yᵢ</span>
+  <span class="dot" style="--sw: var(--text-primary)">current setting (from the lab)</span>
+</div>
+<svg id="sensSvg" class="chart" viewBox="0 0 620 320" aria-label="Optimal value as a function of one resource"></svg>
+<p class="small">Hover to read values. Click or drag on the chart to change bᵢ (this also updates the lab above). The shaded band is the <b>allowable range</b>, where this resource's price stays constant.</p>
+<div class="readout" id="sensOut"></div>
+<div class="callout warn"><b>Common trap.</b> "One more oven hour is worth $1" holds only inside the allowable range. Here that range is 12 ≤ b₃ ≤ 24. Past 24 the pans run out and the oven's price falls to 0. Below 12 bread production hits zero and the price jumps to 2.5, because the oven is then rationing cake.</div>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="lagr">
+<div class="kicker">Angle 5 · Game theory</div>
+<h2>A game with penalties (the Lagrangian)</h2>
+<p>Drop the constraints, and charge a fine instead. For every unit you overuse resource i you pay yᵢ. For every unit you leave unused, you're paid yᵢ:</p>
+<div class="lp">L(x, y) = 3x₁ + 5x₂ + y₁(4 − x₁) + y₂(12 − 2x₂) + y₃(18 − 3x₁ − 2x₂)</div>
+<p>Two players. The <b>baker</b> picks x ≥ 0 to make L large. The <b>price-setter</b> picks y ≥ 0 to make L small.</p>
+
+<div class="two">
+<div class="mini"><b>Price-setter moves second</b>
+For a fixed plan x, if x breaks any constraint, the price-setter raises that yᵢ to ∞, and L → −∞. If x is feasible, the best response is y = 0, giving L = c·x. So<br>
+<code>max<sub>x</sub> min<sub>y</sub> L = max of c·x over feasible x</code> = <b>the primal</b>.</div>
+<div class="mini"><b>Baker moves second</b>
+Regroup L by x:<br>
+<code>L = 4y₁+12y₂+18y₃ + (3−y₁−3y₃)x₁ + (5−2y₂−2y₃)x₂</code><br>
+If any bracket is positive, the baker makes infinitely many of that product, and L → +∞. So the price-setter must keep every bracket ≤ 0, which is the dual constraints. Then the baker picks x = 0 and L = b·y. So<br>
+<code>min<sub>y</sub> max<sub>x</sub> L</code> = <b>the dual</b>.</div>
+</div>
+<p>For any game, moving second is an advantage: max min ≤ min max. That is weak duality. For LPs the order <b>doesn't matter</b>: max min = min max, and (x*, y*) is a <b>saddle point</b>. Neither player can gain by deviating alone. That is strong duality, and it is the same theorem as von Neumann's minimax theorem for zero-sum games.</p>
+<div class="callout">The brackets (3 − y₁ − 3y₃) and (5 − 2y₂ − 2y₃) are the reduced costs from Angle 2. The dual constraints say every product's reduced cost is ≤ 0: at these prices, no product earns more than its ingredients cost.</div>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="tableau">
+<div class="kicker">Angle 6 · Algorithms</div>
+<h2>The dual was in your simplex tableau all along</h2>
+<p>Here is the final tableau for the bakery (slacks s₁, s₂, s₃), written in the Day 9/10 style:</p>
+<table>
+  <tr><th>basic</th><th class="num">x₁</th><th class="num">x₂</th><th class="num">s₁</th><th class="num">s₂</th><th class="num">s₃</th><th class="num">RHS</th></tr>
+  <tr><td>s₁</td><td class="num">0</td><td class="num">0</td><td class="num">1</td><td class="num">1/3</td><td class="num">−1/3</td><td class="num">2</td></tr>
+  <tr><td>x₂</td><td class="num">0</td><td class="num">1</td><td class="num">0</td><td class="num">1/2</td><td class="num">0</td><td class="num">6</td></tr>
+  <tr><td>x₁</td><td class="num">1</td><td class="num">0</td><td class="num">0</td><td class="num">−1/3</td><td class="num">1/3</td><td class="num">2</td></tr>
+  <tr class="hl"><td>z</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">1.5</td><td class="num">1</td><td class="num">36</td></tr>
+</table>
+<p>The bottom row reads <code>z + 1.5·s₂ + 1·s₃ = 36</code>. Look at it again:</p>
+<ul>
+  <li>Under the <b>slack columns</b> sit <b>y* = (0, 1.5, 1)</b>. Each extra hour of slack you are forced to keep costs exactly yᵢ of profit.</li>
+  <li>Under the <b>x columns</b> sit (Aᵀy − c)ⱼ, the dual constraints' surplus. These are minus the reduced costs, and they are 0 here because both products are made.</li>
+  <li>Simplex's stopping rule "no negative entry in the bottom row" (Day 10: "no improving gain") is the same as "y ≥ 0 and Aᵀy ≥ c", i.e. <b>the dual is feasible</b>.</li>
+</ul>
+<div class="big-idea">Primal simplex keeps <b>x feasible</b> and pivots until the implied <b>y becomes feasible</b>. Every intermediate tableau has a y guess with b·y = current z. The <b>dual simplex</b> method runs the other way: it keeps y feasible and fixes x. It is the method of choice when you add a constraint to an already-solved LP, because the old y stays dual-feasible.</div>
+<p class="small">Complementary slackness is visible here too. Basic variables have 0 in the bottom row. s₁ is basic (2 pans idle), so y₁ = 0. x₁ and x₂ are basic (both made), so both dual constraints are tight.</p>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="farkas">
+<div class="kicker">Angle 7 · Certificates</div>
+<h2>Infeasibility has a certificate too (Day 11 link)</h2>
+<p>Dual multipliers prove optimality. They can also prove that <b>no feasible point exists</b>. Take Day 11's infeasible system:</p>
+<div class="lp">x₁ + x₂ + s = 1        (x₁ + x₂ ≤ 1)
+x₁ + x₂ − u = 3        (x₁ + x₂ ≥ 3)        all variables ≥ 0</div>
+<p>Multiply the first row by <b>−1</b> and the second by <b>+1</b>, then add. The x terms cancel and you get <code>−s − u = 2</code>. The left side is ≤ 0 for any s, u ≥ 0, and the right side is 2. That is a contradiction, so the system has no solution. The vector <b>y = (−1, 1)</b> is a written proof, checkable in seconds.</p>
+<p>Your Phase 1 code finds this certificate for free. Phase 1 is an LP whose optimum was 2. Its dual optimum is that same y:</p>
+<pre>res = linprog(c, A_eq=np.hstack([A, np.eye(m)]), b_eq=b, bounds=(0, None), method="highs")
+res.fun               # 2.0       sum of artificials > 0  -> infeasible
+res.eqlin.marginals   # [-1.  1.] the Farkas certificate y</pre>
+<div class="callout"><b>Farkas' lemma</b> (one of the two holds, never both):<br>
+(a) Ax = b, x ≥ 0 has a solution, or<br>
+(b) some y has Aᵀy ≤ 0 and b·y &gt; 0.<br>
+Phase 1's dual value b·y = 2 &gt; 0 is case (b). Farkas is the theorem underneath strong duality.</div>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="theorems">
+<div class="kicker">The formal part</div>
+<h2>The theorems, and why they're true</h2>
+<p>General pair: <b>(P) max c·x s.t. Ax ≤ b, x ≥ 0</b> and <b>(D) min b·y s.t. Aᵀy ≥ c, y ≥ 0</b>.</p>
+
+<h3>1. Weak duality: any dual value bounds any primal value</h3>
+<p>For any feasible x and y:</p>
+<div class="lp">c·x  ≤  (Aᵀy)·x      because c ≤ Aᵀy and x ≥ 0
+     =  y·(Ax)
+     ≤  y·b          because Ax ≤ b and y ≥ 0</div>
+<p>That's the whole proof, and it is Angle 1's argument in matrix form. Below are random feasible bakery plans (their profit) and random feasible price vectors (their bound). They never cross.</p>
+<div class="legend">
+  <span class="dot" style="--sw: var(--series-1)">feasible plans x: value c·x</span>
+  <span class="dot" style="--sw: var(--series-2)">feasible prices y: value b·y</span>
+</div>
+<svg id="wdSvg" class="chart" viewBox="0 0 620 170" aria-label="Primal values below dual values"></svg>
+<button id="resample">resample</button> <span class="small" id="wdOut"></span>
+
+<h3>2. Strong duality: the gap closes</h3>
+<p>If either problem has a finite optimum, so does the other, and <b>z* = w*</b>. The intuition is the cone picture in Angle 3. A formal proof uses Farkas' lemma, or reads y off the final simplex tableau (Angle 6).</p>
+<p><b>Practical meaning:</b> a feasible pair (x, y) with c·x = b·y is a <b>certificate</b> that both are optimal. Anyone can check it with two matrix multiplies and no solver. Interior-point solvers stop when the <em>duality gap</em> b·y − c·x drops below a tolerance.</p>
+
+<h3>3. Complementary slackness: the two ≤ signs must both be tight</h3>
+<p>At optimality, c·x = b·y, so both inequalities in the weak-duality chain are equalities. Each one is a sum of non-negative terms, so <em>each term</em> is zero:</p>
+<div class="lp">yᵢ · (bᵢ − aᵢ·x) = 0     a positive price means the constraint is tight
+xⱼ · ((Aᵀy)ⱼ − cⱼ) = 0    a product that is made earns exactly its imputed cost</div>
+<p>This gives a quick way to find y from x*. In the bakery, the pans constraint is slack, so y₁ = 0. Both products are made, so y₁ + 3y₃ = 3 and 2y₂ + 2y₃ = 5. That gives y₃ = 1 and y₂ = 1.5. No dual LP solve needed.</p>
+
+<h3>4. The four outcomes</h3>
+<p>Day 5 sorted LPs into optimal, unbounded and infeasible. The pairing allows only these combinations:</p>
+<table class="outcomes">
+  <tr><th>P ↓ &nbsp; D →</th><th>optimal</th><th>unbounded</th><th>infeasible</th></tr>
+  <tr><th>optimal</th><td class="y">✓ z* = w*</td><td class="n">✗</td><td class="n">✗</td></tr>
+  <tr><th>unbounded</th><td class="n">✗</td><td class="n">✗</td><td class="y">✓</td></tr>
+  <tr><th>infeasible</th><td class="n">✗</td><td class="y">✓</td><td class="y">✓ (rare)</td></tr>
+</table>
+<p>The reasoning is weak duality: if the primal can reach +∞, no finite upper bound y can exist, so the dual is infeasible. Both infeasible can happen: <code>max 2x₁ − x₂</code> s.t. <code>x₁ − x₂ ≤ 1</code>, <code>−x₁ + x₂ ≤ −2</code>, x ≥ 0. Its dual is just as contradictory.</p>
+
+<h3>5. The dual of the dual is the primal</h3>
+<p>Rewrite (D) as a max problem (max −b·y s.t. −Aᵀy ≤ −c) and take its dual. You land back on (P). The relationship is symmetric: neither problem is "the real one".</p>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="recipe">
+<div class="kicker">Mechanics</div>
+<h2>Recipe: write the dual of any LP</h2>
+<p>One dual variable per constraint, one dual constraint per variable. Transpose A, and swap b with c. The signs follow this table (primal is a <b>max</b>; read right to left for a min primal):</p>
+<table>
+  <tr><th>Primal (max)</th><th></th><th>Dual (min)</th></tr>
+  <tr><td>constraint i is <b>≤</b></td><td>↔</td><td>yᵢ <b>≥ 0</b></td></tr>
+  <tr><td>constraint i is <b>=</b></td><td>↔</td><td>yᵢ <b>free</b></td></tr>
+  <tr><td>constraint i is <b>≥</b></td><td>↔</td><td>yᵢ <b>≤ 0</b></td></tr>
+  <tr><td>xⱼ <b>≥ 0</b></td><td>↔</td><td>constraint j is <b>≥</b></td></tr>
+  <tr><td>xⱼ <b>free</b></td><td>↔</td><td>constraint j is <b>=</b></td></tr>
+  <tr><td>xⱼ <b>≤ 0</b></td><td>↔</td><td>constraint j is <b>≤</b></td></tr>
+  <tr><td>objective coefficients c</td><td>↔</td><td>right-hand side c</td></tr>
+  <tr><td>right-hand side b</td><td>↔</td><td>objective coefficients b</td></tr>
+</table>
+<div class="callout"><b>Mnemonic: Sensible / Odd / Bizarre (SOB).</b> In a max problem, ≤ constraints and x ≥ 0 are <em>sensible</em> (the natural form), = and free are <em>odd</em>, and ≥ and x ≤ 0 are <em>bizarre</em>. In a min problem, ≥ constraints and x ≥ 0 are sensible. Sensible maps to sensible, odd to odd, bizarre to bizarre.</div>
+<p>Why "= ↔ free": Angle 1 needed yᵢ ≥ 0 only so that multiplying would not flip the inequality. An equation can be multiplied by any sign, so its weight is free. That is why Day 11's certificate (−1, 1) is allowed to have a negative entry.</p>
+<details><summary>Worked example: the dual of the diet problem (Day 7)</summary>
+<div class="lp">(P)  min  cost · x            (D)  max  need · y
+     s.t. N x ≥ need                 s.t. Nᵀ y ≤ cost
+          x ≥ 0                           y ≥ 0</div>
+<p>This is a min with ≥ constraints (sensible), so y ≥ 0 (sensible). Each food j gives one dual constraint: the nutrients in one serving, priced at y, cost no more than the food. The y values are the pill prices from Angle 2. (Day 7 also had the bound x ≤ 10. Each such bound becomes one more constraint with its own dual variable, which here is the value of being allowed one more serving.)</p>
+</details>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="code">
+<div class="kicker">Hands on</div>
+<h2>Check it in scipy</h2>
+<pre>import numpy as np
+from scipy.optimize import linprog
+
+c = np.array([3, 5]); A = np.array([[1, 0], [0, 2], [3, 2]]); b = np.array([4, 12, 18])
+
+# primal: max c.x  ->  linprog minimises, so pass -c
+p = linprog(-c, A_ub=A, b_ub=b, method="highs")
+y_from_primal = -p.ineqlin.marginals        # marginals = d(fun)/d(b_ub); fun = -z, so flip sign
+print(p.x, -p.fun, y_from_primal)            # [2. 6.] 36.0 [0.  1.5 1. ]
+
+# dual: min b.y  s.t.  A^T y >= c, y >= 0   ->   -A^T y <= -c
+d = linprog(b, A_ub=-A.T, b_ub=-c, method="highs")
+print(d.x, d.fun)                            # [0.  1.5 1. ] 36.0
+
+# complementary slackness: every product is zero
+print((b - A @ p.x) * d.x, (A.T @ d.x - c) * p.x)   # [0. 0. 0.] [0. 0.]</pre>
+<div class="callout warn"><b>Sign conventions bite.</b> HiGHS reports <code>marginals</code> as ∂(fun)/∂(rhs) for the problem <em>as you passed it</em>, a minimisation with ≤ rows. If you maximised by negating c, or wrote a ≥ row as −row ≤ −rhs, flip the sign once for each trick. When in doubt, nudge bᵢ by 0.01, re-solve, and compare.</div>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="where">
+<div class="kicker">The bigger picture</div>
+<h2>Where duality shows up again</h2>
+<div class="grid3">
+  <div class="mini"><b>Max-flow = min-cut</b>The most you can push through a network equals the capacity of the cheapest cut. These are an LP and its dual.</div>
+  <div class="mini"><b>Zero-sum games</b>Each player's optimal mixed strategy solves one side of a primal–dual pair (the minimax theorem from Angle 5).</div>
+  <div class="mini"><b>Shortest paths</b>The dual variables are "potentials" (distances from the source). Dijkstra's final distances are an optimal dual.</div>
+  <div class="mini"><b>Support vector machines</b>The SVM dual depends only on dot products, which opens the door to kernels. Support vectors are the points with positive multipliers (complementary slackness).</div>
+  <div class="mini"><b>Column generation &amp; pricing</b>Solve with a few columns, use y to price out new ones (Angle 2), add any with positive reduced cost, repeat.</div>
+  <div class="mini"><b>Lagrangian relaxation</b>Move hard constraints into the objective with prices, solve the easy problem left over, then tune the prices. This is used for huge scheduling and routing problems.</div>
+  <div class="mini"><b>Auctions &amp; markets</b>Equilibrium prices are dual variables. Bertsekas' auction algorithm for assignment raises prices until supply meets demand.</div>
+  <div class="mini"><b>Interior-point methods</b>They move x and y together and stop when the duality gap is tiny. The gap is a proof of how close to optimal you are.</div>
+  <div class="mini"><b>Integer programming bounds</b>The LP relaxation's dual gives bounds that branch-and-bound uses to prune whole subtrees.</div>
+</div>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="ex">
+<div class="kicker">Practice</div>
+<h2>Exercises</h2>
+<p>Try each one before opening the answer.</p>
+
+<details><summary>1. Is y = (1, 1, 1) a valid bound for the bakery? What about (0, 2, 1)?</summary>
+<p>(1, 1, 1) gives coefficients (1 + 3, 2 + 2) = (4, 4). The cake coefficient 4 is less than 5, so this is <b>not</b> a valid bound. A plan with lots of cake would beat the right-hand side. (0, 2, 1) gives (3, 6), which covers (3, 5), so the bound 24 + 18 = <b>42</b> is valid but not tight.</p></details>
+
+<details><summary>2. Someone claims x = (4, 3) is optimal, with profit 27. Use complementary slackness to refute them quickly.</summary>
+<p>At (4, 3): pans are tight (4 = 4), decor is slack (6 &lt; 12), oven is tight (12 + 6 = 18). Complementary slackness forces y₂ = 0. Both products are made, so y₁ + 3y₃ = 3 and 2y₃ = 5, which gives y₃ = 2.5 and y₁ = −4.5 &lt; 0. No valid dual exists, so (4, 3) is <b>not optimal</b>. Geometrically, c lies outside the cone at that corner.</p></details>
+
+<details><summary>3. You can rent one extra oven hour for $0.80. Should you? What about 10 extra hours?</summary>
+<p>y₃ = 1 &gt; 0.80, so one hour is worth renting (+$0.20). The price $1 holds for b₃ up to 24, so 6 extra hours each earn $1. Past 24 the oven's price drops to 0 (pans become the bottleneck). Ten hours would cost $8 and earn only $6, so rent 6.</p></details>
+
+<details><summary>4. Write the dual of: min 2x₁ + 3x₂ s.t. x₁ + x₂ = 4, x₁ − x₂ ≥ 1, x₁ ≥ 0, x₂ free.</summary>
+<p>The primal is a min, so the dual is a max. The equation gives y₁ free. The ≥ row in a min is sensible, so y₂ ≥ 0. x₁ ≥ 0 is sensible, so its dual row is ≤ (sensible for a max). x₂ free gives a dual = row.</p>
+<div class="lp">max  4y₁ + y₂
+s.t.  y₁ + y₂ ≤ 2      (x₁ column)
+      y₁ − y₂ = 3      (x₂ column)
+      y₁ free, y₂ ≥ 0</div>
+<p>Solution: from y₁ = 3 + y₂, the first row gives 3 + 2y₂ ≤ 2, so y₂ ≤ −0.5, which contradicts y₂ ≥ 0. The dual is infeasible. Check the primal: x₂ free and x₁ = 4 − x₂ give cost 8 + x₂. The constraint x₁ − x₂ ≥ 1 becomes x₂ ≤ 1.5. With x₂ → −∞ the primal is <b>unbounded</b>, which matches the outcomes table.</p></details>
+
+<details><summary>5. Explain in one sentence why "primal unbounded" forces "dual infeasible".</summary>
+<p>Any feasible y would give a finite upper bound b·y on every primal value (weak duality), but an unbounded primal exceeds every finite number.</p></details>
+
+<details><summary>6. In the lab, set c = (3, 2). Why does only one wall push, and is the primal optimum unique?</summary>
+<p>c = (3, 2) is exactly the oven normal, so y = (0, 0, 1) balances it alone. Every point on the oven edge between (2, 6) and (4, 3) has profit 18. The primal has many optima, while the dual y = (0, 0, 1) is unique but <em>degenerate</em> (four of its five constraints are tight). Multiple optimal x always come with a degenerate dual, just as a degenerate x* is where multiple optimal y can appear.</p></details>
+
+<details><summary>7. Why must the z*(b) curve be concave? (Hint: mix two resource levels.)</summary>
+<p>Take optimal plans x' at level b' and x'' at b''. The blend ½x' + ½x'' is feasible at ½b' + ½b'' (constraints are linear) and earns ½z*(b') + ½z*(b''). The optimum there can only be at least that much. The dual gives the same answer: z*(b) = min over a fixed set of dual vertices of b·y, and a minimum of linear functions is concave.</p></details>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="cheat">
+<div class="kicker">Keep this</div>
+<h2>Cheat sheet: the primal–dual dictionary</h2>
+<table>
+  <tr><th>Primal (max)</th><th>Dual (min)</th></tr>
+  <tr><td>variable xⱼ (a product)</td><td>constraint j (is this product worth making?)</td></tr>
+  <tr><td>constraint i (a resource)</td><td>variable yᵢ (the resource's price)</td></tr>
+  <tr><td>A</td><td>Aᵀ</td></tr>
+  <tr><td>c (profits)</td><td>right-hand side</td></tr>
+  <tr><td>b (capacities)</td><td>objective (total value of resources)</td></tr>
+  <tr><td>any feasible x: lower bound on z*</td><td>any feasible y: upper bound on z*</td></tr>
+  <tr><td>constraint slack &gt; 0</td><td>yᵢ = 0</td></tr>
+  <tr><td>xⱼ &gt; 0</td><td>dual constraint j tight (reduced cost 0)</td></tr>
+  <tr><td>unbounded</td><td>infeasible</td></tr>
+  <tr><td>infeasible (Phase 1 &gt; 0)</td><td>unbounded or infeasible; Farkas y certifies it</td></tr>
+  <tr><td>degenerate vertex</td><td>possibly multiple optimal y (kink in z*(b))</td></tr>
+  <tr><td>multiple optimal x</td><td>degenerate dual</td></tr>
+  <tr><td>simplex: bottom row ≥ 0</td><td>y feasible</td></tr>
+</table>
+<div class="big-idea">Seven views of one fact: <b>a bound</b> built from constraint weights, <b>a market</b> pricing your resources, <b>forces</b> holding a point in a corner, <b>slopes</b> of the optimal value, <b>a game</b> where the order of play doesn't matter, <b>the bottom row</b> of the tableau, and <b>a certificate</b> anyone can check.</div>
+</section>
+
+</main>
+
+<script>
+/* ------------------------------------------------------------------
+   Tiny exact LP solver by vertex enumeration (fine for 2–3 variables)
+------------------------------------------------------------------- */
+const A0 = [[1, 0], [0, 2], [3, 2]];
+const AT = [[1, 0, 3], [0, 2, 2]];
+const RES = ["pans", "decor", "oven"];
+const RMAX = [8, 20, 30];
+const EPS = 1e-7;
+const state = { c: [3, 5], b: [4, 12, 18], sres: 2 };
+
+const dot = (u, v) => u.reduce((s, ui, i) => s + ui * v[i], 0);
+function solveLinear(M, r) {
+  const n = M.length, a = M.map((row, i) => [...row, r[i]]);
+  for (let col = 0; col < n; col++) {
+    let p = col;
+    for (let i = col + 1; i < n; i++) if (Math.abs(a[i][col]) > Math.abs(a[p][col])) p = i;
+    if (Math.abs(a[p][col]) < 1e-10) return null;
+    [a[col], a[p]] = [a[p], a[col]];
+    for (let i = 0; i < n; i++) if (i !== col) {
+      const f = a[i][col] / a[col][col];
+      for (let k = col; k <= n; k++) a[i][k] -= f * a[col][k];
+    }
+  }
+  return a.map((row, i) => row[n] / row[i]);
+}
+function combos(m, k) {
+  const out = [];
+  (function rec(s, acc) {
+    if (acc.length === k) { out.push(acc.slice()); return; }
+    for (let i = s; i < m; i++) { acc.push(i); rec(i + 1, acc); acc.pop(); }
+  })(0, []);
+  return out;
+}
+// maximise obj·x subject to G x <= h
+function vertexMax(obj, G, h) {
+  const n = obj.length, seen = new Set(), verts = [];
+  let best = null;
+  for (const idx of combos(G.length, n)) {
+    const x = solveLinear(idx.map(i => G[i]), idx.map(i => h[i]));
+    if (!x || !G.every((g, i) => dot(g, x) <= h[i] + 1e-9)) continue;
+    const key = x.map(v => v.toFixed(6)).join(",");
+    if (seen.has(key)) continue;
+    seen.add(key); verts.push(x);
+    const v = dot(obj, x);
+    if (!best || v > best.val + 1e-12) best = { x, val: v };
+  }
+  return { best, verts };
+}
+function primal(c, b) {
+  const G = [...A0, [-1, 0], [0, -1]], h = [...b, 0, 0];
+  const r = vertexMax(c, G, h);
+  const ties = r.verts.filter(v => Math.abs(dot(c, v) - r.best.val) < 1e-7).length;
+  return { x: r.best.x, z: r.best.val, verts: r.verts, multiple: ties > 1 };
+}
+function dual(c, b) {
+  const G = [...AT.map(r => r.map(v => -v)), [-1, 0, 0], [0, -1, 0], [0, 0, -1]];
+  const h = [-c[0], -c[1], 0, 0, 0];
+  const r = vertexMax(b.map(v => -v), G, h);
+  return { y: r.best.x.map(v => Math.abs(v) < 1e-12 ? 0 : v), w: -r.best.val };
+}
+const fmt = (v, d = 2) => { const s = (+v.toFixed(d)).toString(); return s === "-0" ? "0" : s; };
+
+/* ------------------------------------------------------------------
+   SVG helpers + tooltip
+------------------------------------------------------------------- */
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const tip = document.getElementById("tip");
+function showTip(evt, html) {
+  tip.innerHTML = html; tip.style.display = "block";
+  const x = evt.clientX + 14, y = evt.clientY + 14;
+  const w = tip.offsetWidth;
+  tip.style.left = (x + w > window.innerWidth - 8 ? evt.clientX - w - 14 : x) + "px";
+  tip.style.top = y + "px";
+}
+const hideTip = () => { tip.style.display = "none"; };
+function svgPoint(svg, evt) {
+  const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
+  return [(evt.clientX - r.left) * vb.width / r.width, (evt.clientY - r.top) * vb.height / r.height];
+}
+function arrow(g, x0, y0, x1, y1, color, w = 2.5, dash) {
+  const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy);
+  if (L < 2) return;
+  const ux = dx / L, uy = dy / L, hl = Math.min(11, L * 0.45), hw = hl * 0.5;
+  const bx = x1 - ux * hl, by = y1 - uy * hl;
+  const ln = el("line", { x1: x0, y1: y0, x2: bx, y2: by, stroke: color, "stroke-width": w, "stroke-linecap": "round" }, g);
+  if (dash) ln.setAttribute("stroke-dasharray", dash);
+  el("polygon", { points: `${x1},${y1} ${bx - uy * hw},${by + ux * hw} ${bx + uy * hw},${by - ux * hw}`, fill: color }, g);
+}
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+/* ------------------------------------------------------------------
+   Angle 1: bound hunter
+------------------------------------------------------------------- */
+function renderBound() {
+  const y = [1, 2, 3].map(i => +document.getElementById("y" + i).value);
+  [1, 2, 3].forEach(i => document.getElementById("yv" + i).textContent = fmt(y[i - 1], 1));
+  const k1 = y[0] + 3 * y[2], k2 = 2 * y[1] + 2 * y[2], B = 4 * y[0] + 12 * y[1] + 18 * y[2];
+  const ok1 = k1 >= 3 - 1e-9, ok2 = k2 >= 5 - 1e-9, ok = ok1 && ok2;
+  const mark = b => b ? '<span class="ok">✓</span>' : '<span class="no">✗</span>';
+  let html = `Combined inequality: <code>${fmt(k1)}·x₁ + ${fmt(k2)}·x₂ ≤ ${fmt(B)}</code><br>
+    bread coefficient ${fmt(k1)} ≥ 3 ? ${mark(ok1)} &nbsp;&nbsp; cake coefficient ${fmt(k2)} ≥ 5 ? ${mark(ok2)}<br>`;
+  if (ok) {
+    html += `<span class="ok">Valid bound:</span> every feasible plan earns at most <b>$${fmt(B)}</b>.`;
+    html += Math.abs(B - 36) < 1e-9 ? " <b>That is tight. You found the dual optimum.</b>" : ` (Gap to the true optimum: ${fmt(B - 36)}.)`;
+  } else {
+    const short = !ok1 ? `bread earns 3 but you only covered ${fmt(k1)}` : `cake earns 5 but you only covered ${fmt(k2)}`;
+    html += `<span class="no">Not a bound:</span> ${short}. A plan heavy in that product could beat ${fmt(B)}. In Angle 5's terms, the baker exploits the underpriced product and the bound is +∞.`;
+  }
+  const pct = Math.min(100, B / 110 * 100);
+  html += `<div class="bar-wrap"><div class="bar-fill" style="width:${ok ? pct : 0}%"></div><div class="bar-mark" style="left:${36 / 110 * 100}%"></div></div>
+    <div class="small" style="display:flex;justify-content:space-between"><span>0</span><span>36 = z*</span><span>110</span></div>`;
+  document.getElementById("boundOut").innerHTML = html;
+}
+[1, 2, 3].forEach(i => document.getElementById("y" + i).addEventListener("input", renderBound));
+document.querySelectorAll("button[data-y]").forEach(btn => btn.addEventListener("click", () => {
+  btn.dataset.y.split(",").forEach((v, i) => document.getElementById("y" + (i + 1)).value = v);
+  renderBound();
+}));
+
+/* ------------------------------------------------------------------
+   Angle 3: geometry lab
+------------------------------------------------------------------- */
+const G = { W: 520, H: 470, ml: 46, mr: 18, mt: 16, mb: 42, max: 10 };
+const gx = v => G.ml + v * (G.W - G.ml - G.mr) / G.max;
+const gy = v => G.H - G.mb - v * (G.H - G.mt - G.mb) / G.max;
+function clipLine(a, b) {
+  const pts = [], M = G.max, in_ = v => v >= -1e-9 && v <= M + 1e-9;
+  if (Math.abs(a[1]) > 1e-12) { for (const x of [0, M]) { const y = (b - a[0] * x) / a[1]; if (in_(y)) pts.push([x, y]); } }
+  if (Math.abs(a[0]) > 1e-12) { for (const y of [0, M]) { const x = (b - a[1] * y) / a[0]; if (in_(x)) pts.push([x, y]); } }
+  const uniq = [];
+  for (const p of pts) if (!uniq.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-6)) uniq.push(p);
+  if (uniq.length < 2) return null;
+  uniq.sort((p, q) => (p[0] - q[0]) || (p[1] - q[1]));
+  return [uniq[0], uniq[uniq.length - 1]];
+}
+function renderGeo() {
+  const svg = document.getElementById("geoSvg");
+  svg.innerHTML = "";
+  const { c, b } = state;
+  const P = primal(c, b), D = dual(c, b);
+  const col = [css("--series-1"), css("--series-2"), css("--series-3")];
+  const ink = css("--text-primary"), ink2 = css("--text-secondary"), muted = css("--text-muted"), grid = css("--grid"), surf = css("--surface-1");
+
+  // grid + axes
+  const gg = el("g", {}, svg);
+  for (let i = 0; i <= G.max; i++) {
+    el("line", { x1: gx(i), y1: gy(0), x2: gx(i), y2: gy(G.max), stroke: grid, "stroke-width": 1 }, gg);
+    el("line", { x1: gx(0), y1: gy(i), x2: gx(G.max), y2: gy(i), stroke: grid, "stroke-width": 1 }, gg);
+    if (i % 2 === 0) {
+      el("text", { x: gx(i), y: gy(0) + 16, "text-anchor": "middle", "font-size": 11, fill: muted }, gg).textContent = i;
+      el("text", { x: gx(0) - 8, y: gy(i) + 4, "text-anchor": "end", "font-size": 11, fill: muted }, gg).textContent = i;
+    }
+  }
+  el("text", { x: (gx(0) + gx(G.max)) / 2, y: G.H - 6, "text-anchor": "middle", "font-size": 12, fill: ink2 }, gg).textContent = "x₁ (bread)";
+  el("text", { x: 12, y: (gy(0) + gy(G.max)) / 2, "text-anchor": "middle", "font-size": 12, fill: ink2, transform: `rotate(-90 12 ${(gy(0) + gy(G.max)) / 2})` }, gg).textContent = "x₂ (cake)";
+
+  // feasible polygon
+  const V = P.verts;
+  if (V.length >= 3) {
+    const cx = V.reduce((s, v) => s + v[0], 0) / V.length, cy = V.reduce((s, v) => s + v[1], 0) / V.length;
+    const sorted = V.slice().sort((p, q) => Math.atan2(p[1] - cy, p[0] - cx) - Math.atan2(q[1] - cy, q[0] - cx));
+    el("polygon", { points: sorted.map(v => `${gx(v[0])},${gy(v[1])}`).join(" "), fill: ink, "fill-opacity": 0.07, stroke: "none" }, svg);
+  }
+
+  // constraint lines
+  const names = ["pans", "decor", "oven"];
+  A0.forEach((a, i) => {
+    const seg = clipLine(a, b[i]); if (!seg) return;
+    el("line", { x1: gx(seg[0][0]), y1: gy(seg[0][1]), x2: gx(seg[1][0]), y2: gy(seg[1][1]), stroke: col[i], "stroke-width": 2 }, svg);
+    const t = 0.88, lx = seg[0][0] + t * (seg[1][0] - seg[0][0]), ly = seg[0][1] + t * (seg[1][1] - seg[0][1]);
+    el("text", { x: gx(lx) + 6, y: gy(ly) - 6, "font-size": 12, fill: ink2, "font-weight": 600 }, svg).textContent = names[i];
+  });
+
+  // isoline
+  const iso = clipLine(c, P.z);
+  if (iso) el("line", { x1: gx(iso[0][0]), y1: gy(iso[0][1]), x2: gx(iso[1][0]), y2: gy(iso[1][1]), stroke: ink2, "stroke-width": 1.5, "stroke-dasharray": "5 4" }, svg);
+
+  // forces at x*
+  const x = P.x, slackX = AT.map((r, j) => dot(r, D.y) - c[j]);
+  const forces = [];
+  A0.forEach((a, i) => { if (D.y[i] > 1e-9) forces.push({ v: [D.y[i] * a[0], D.y[i] * a[1]], color: col[i] }); });
+  [[-1, 0], [0, -1]].forEach((n, j) => { if (slackX[j] > 1e-9) forces.push({ v: [slackX[j] * n[0], slackX[j] * n[1]], color: muted }); });
+
+  // normal cone of active walls
+  const active = [];
+  A0.forEach((a, i) => { if (Math.abs(dot(a, x) - b[i]) < EPS) active.push(a); });
+  if (Math.abs(x[0]) < EPS) active.push([-1, 0]);
+  if (Math.abs(x[1]) < EPS) active.push([0, -1]);
+  if (active.length >= 2) {
+    const ang = active.map(a => Math.atan2(a[1], a[0])).sort((p, q) => p - q);
+    let gapI = 0, gap = -1;
+    for (let i = 0; i < ang.length; i++) {
+      const nxt = i === ang.length - 1 ? ang[0] + 2 * Math.PI : ang[i + 1];
+      if (nxt - ang[i] > gap) { gap = nxt - ang[i]; gapI = i; }
+    }
+    let a0 = ang[(gapI + 1) % ang.length], a1 = ang[gapI];
+    if (a1 < a0) a1 += 2 * Math.PI;
+    if (a1 - a0 < Math.PI - 1e-6) {
+      const R = 2.8, pts = [`${gx(x[0])},${gy(x[1])}`];
+      for (let k = 0; k <= 24; k++) { const t = a0 + (a1 - a0) * k / 24; pts.push(`${gx(x[0] + R * Math.cos(t))},${gy(x[1] + R * Math.sin(t))}`); }
+      el("polygon", { points: pts.join(" "), fill: css("--series-1"), "fill-opacity": 0.13, stroke: "none" }, svg);
+      el("text", { x: gx(x[0] + 3.0 * Math.cos((a0 + a1) / 2)), y: gy(x[1] + 3.0 * Math.sin((a0 + a1) / 2)), "font-size": 11, fill: ink2, "text-anchor": "middle" }, svg).textContent = "cone";
+    }
+  }
+  const k = 2.4 / Math.hypot(c[0], c[1]);
+  const fg = el("g", {}, svg);
+  forces.forEach(f => arrow(fg, gx(x[0]), gy(x[1]), gx(x[0] + k * f.v[0]), gy(x[1] + k * f.v[1]), f.color, 2.5));
+  if (forces.length === 2) {
+    const [f1, f2] = forces, s = [x[0] + k * (f1.v[0] + f2.v[0]), x[1] + k * (f1.v[1] + f2.v[1])];
+    el("line", { x1: gx(x[0] + k * f1.v[0]), y1: gy(x[1] + k * f1.v[1]), x2: gx(s[0]), y2: gy(s[1]), stroke: muted, "stroke-width": 1, "stroke-dasharray": "3 3" }, fg);
+    el("line", { x1: gx(x[0] + k * f2.v[0]), y1: gy(x[1] + k * f2.v[1]), x2: gx(s[0]), y2: gy(s[1]), stroke: muted, "stroke-width": 1, "stroke-dasharray": "3 3" }, fg);
+  }
+  arrow(fg, gx(x[0]), gy(x[1]), gx(x[0] + k * c[0]), gy(x[1] + k * c[1]), ink, 2.5);
+  el("text", { x: gx(x[0] + k * c[0]) + 6, y: gy(x[1] + k * c[1]) - 4, "font-size": 13, "font-weight": 700, fill: ink }, fg).textContent = "c";
+
+  // vertices with hover
+  V.forEach(v => {
+    const isOpt = Math.hypot(v[0] - x[0], v[1] - x[1]) < 1e-6;
+    el("circle", { cx: gx(v[0]), cy: gy(v[1]), r: isOpt ? 6 : 4, fill: isOpt ? ink : ink2, stroke: surf, "stroke-width": 2 }, svg);
+    const hit = el("circle", { cx: gx(v[0]), cy: gy(v[1]), r: 14, fill: "transparent", style: "cursor:default" }, svg);
+    hit.addEventListener("mousemove", e => showTip(e, `${isOpt ? "<b>optimal vertex</b><br>" : "vertex<br>"}x = (${fmt(v[0])}, ${fmt(v[1])})<br>profit = ${fmt(dot(c, v))}`));
+    hit.addEventListener("mouseleave", hideTip);
+  });
+  el("text", { x: gx(x[0]) - 8, y: gy(x[1]) + 18, "font-size": 12, "font-weight": 700, fill: ink, "text-anchor": "end" }, svg).textContent = "x*";
+
+  // readout
+  const slack = A0.map((a, i) => b[i] - dot(a, x));
+  const nActive = active.length;
+  let rows = A0.map((a, i) => `<tr><td>${RES[i]}</td><td class="num">${fmt(dot(a, x))}</td><td class="num">${fmt(b[i])}</td><td class="num">${fmt(slack[i])}</td><td class="num">${fmt(D.y[i])}</td><td class="num">${fmt(slack[i] * D.y[i], 4)}</td></tr>`).join("");
+  rows += ["bread x₁", "cake x₂"].map((nm, j) => `<tr><td>${nm}</td><td class="num" colspan="2">x = ${fmt(x[j])}</td><td class="num">surplus ${fmt(slackX[j])}</td><td class="num">—</td><td class="num">${fmt(x[j] * slackX[j], 4)}</td></tr>`).join("");
+  let notes = [];
+  if (nActive >= 3) notes.push("<b>Degenerate vertex:</b> three walls meet at x*. The force split may not be unique, so other optimal y can exist.");
+  if (P.multiple) notes.push("<b>Multiple optimal x:</b> c is perpendicular to an edge, so the whole edge is optimal.");
+  document.getElementById("labOut").innerHTML =
+    `<b>Primal</b> x* = (${fmt(x[0])}, ${fmt(x[1])}), z* = <b>${fmt(P.z)}</b> &nbsp;·&nbsp;
+     <b>Dual</b> y* = (${D.y.map(v => fmt(v)).join(", ")}), w* = <b>${fmt(D.w)}</b> &nbsp;·&nbsp;
+     gap = ${fmt(D.w - P.z, 6)}
+     <table><tr><th>row</th><th class="num">used</th><th class="num">avail.</th><th class="num">slack</th><th class="num">price y</th><th class="num">product (=0 by CS)</th></tr>${rows}</table>
+     ${notes.map(n => `<div class="small">${n}</div>`).join("")}`;
+  [1, 2].forEach(i => document.getElementById("cv" + i).textContent = fmt(c[i - 1]));
+  [1, 2, 3].forEach(i => document.getElementById("bv" + i).textContent = fmt(b[i - 1]));
+}
+["c1", "c2"].forEach((id, i) => document.getElementById(id).addEventListener("input", e => { state.c[i] = +e.target.value; renderAll(); }));
+["b1", "b2", "b3"].forEach((id, i) => document.getElementById(id).addEventListener("input", e => { state.b[i] = +e.target.value; renderAll(); }));
+document.getElementById("resetLab").addEventListener("click", () => {
+  state.c = [3, 5]; state.b = [4, 12, 18];
+  syncSliders(); renderAll();
+});
+function syncSliders() {
+  ["c1", "c2"].forEach((id, i) => document.getElementById(id).value = state.c[i]);
+  ["b1", "b2", "b3"].forEach((id, i) => document.getElementById(id).value = state.b[i]);
+}
+
+/* ------------------------------------------------------------------
+   Angle 4: sensitivity curve
+------------------------------------------------------------------- */
+const S = { W: 620, H: 320, ml: 52, mr: 20, mt: 18, mb: 44 };
+let sensCache = null;
+function sweep() {
+  const i = state.sres, step = 0.05, n = Math.round(RMAX[i] / step), pts = [];
+  for (let k = 0; k <= n; k++) {
+    const t = k * step, b = state.b.slice(); b[i] = t;
+    pts.push({ t, z: primal(state.c, b).z, y: dual(state.c, b).y[i] });
+  }
+  return pts;
+}
+function niceMax(v) { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p; return 10 * p; }
+function renderSens() {
+  const svg = document.getElementById("sensSvg"); svg.innerHTML = "";
+  const i = state.sres, pts = sweep(); sensCache = pts;
+  const colr = css(["--series-1", "--series-2", "--series-3"][i]);
+  document.getElementById("sensLegend").style.setProperty("--sw", `var(${["--series-1", "--series-2", "--series-3"][i]})`);
+  const ink = css("--text-primary"), ink2 = css("--text-secondary"), muted = css("--text-muted"), grid = css("--grid"), surf = css("--surface-1");
+  const ymax = niceMax(Math.max(...pts.map(p => p.z)) * 1.08), xmax = RMAX[i];
+  const sx = t => S.ml + t / xmax * (S.W - S.ml - S.mr), sy = z => S.H - S.mb - z / ymax * (S.H - S.mt - S.mb);
+
+  // allowable range band
+  const cur = state.b[i];
+  const ci = Math.round(cur / 0.05), yc = pts[ci].y;
+  let lo = ci, hi = ci;
+  // if exactly on a kink, use the right-hand piece for the band
+  let ref = yc;
+  if (ci + 1 < pts.length && Math.abs(pts[ci + 1].y - yc) > 1e-6 && ci > 0 && Math.abs(pts[ci - 1].y - yc) > 1e-6) ref = pts[ci + 1].y;
+  while (lo > 0 && Math.abs(pts[lo - 1].y - ref) < 1e-6) lo--;
+  while (hi < pts.length - 1 && Math.abs(pts[hi + 1].y - ref) < 1e-6) hi++;
+  el("rect", { x: sx(pts[lo].t), y: S.mt, width: Math.max(1, sx(pts[hi].t) - sx(pts[lo].t)), height: S.H - S.mt - S.mb, fill: colr, "fill-opacity": 0.1 }, svg);
+
+  // grid + axes
+  for (let k = 0; k <= 5; k++) {
+    const z = ymax * k / 5;
+    el("line", { x1: S.ml, y1: sy(z), x2: S.W - S.mr, y2: sy(z), stroke: grid }, svg);
+    el("text", { x: S.ml - 8, y: sy(z) + 4, "text-anchor": "end", "font-size": 11, fill: muted }, svg).textContent = fmt(z, 1);
+  }
+  const xt = xmax <= 8 ? 1 : xmax <= 20 ? 2 : 5;
+  for (let t = 0; t <= xmax + 1e-9; t += xt) el("text", { x: sx(t), y: S.H - S.mb + 16, "text-anchor": "middle", "font-size": 11, fill: muted }, svg).textContent = t;
+  el("line", { x1: S.ml, y1: sy(0), x2: S.W - S.mr, y2: sy(0), stroke: muted }, svg);
+  el("text", { x: (S.ml + S.W - S.mr) / 2, y: S.H - 8, "text-anchor": "middle", "font-size": 12, fill: ink2 }, svg).textContent = `b${"₁₂₃"[i]} — ${RES[i]} available`;
+  el("text", { x: 14, y: (S.mt + S.H - S.mb) / 2, "text-anchor": "middle", "font-size": 12, fill: ink2, transform: `rotate(-90 14 ${(S.mt + S.H - S.mb) / 2})` }, svg).textContent = "optimal profit z*";
+
+  // curve
+  el("path", { d: pts.map((p, k) => `${k ? "L" : "M"}${sx(p.t).toFixed(1)},${sy(p.z).toFixed(1)}`).join(""), fill: "none", stroke: colr, "stroke-width": 2, "stroke-linejoin": "round" }, svg);
+
+  // tangent + current point
+  const zc = primal(state.c, state.b).z, half = xmax * 0.16;
+  const t0 = Math.max(0, cur - half), t1 = Math.min(xmax, cur + half);
+  el("line", { x1: sx(t0), y1: sy(zc + ref * (t0 - cur)), x2: sx(t1), y2: sy(zc + ref * (t1 - cur)), stroke: ink, "stroke-width": 1.5, "stroke-dasharray": "5 4" }, svg);
+  el("circle", { cx: sx(cur), cy: sy(zc), r: 5, fill: ink, stroke: surf, "stroke-width": 2 }, svg);
+  el("text", { x: sx(cur) + 10, y: sy(zc) + 22, "font-size": 12, fill: ink, "font-weight": 600 }, svg).textContent = `slope y${"₁₂₃"[i]} = ${fmt(ref)}`;
+
+  // hover layer
+  const hov = el("g", { style: "pointer-events:none", visibility: "hidden" }, svg);
+  const hl = el("line", { y1: S.mt, y2: S.H - S.mb, stroke: muted, "stroke-width": 1 }, hov);
+  const hd = el("circle", { r: 4.5, fill: colr, stroke: surf, "stroke-width": 2 }, hov);
+  const hit = el("rect", { x: S.ml, y: S.mt, width: S.W - S.ml - S.mr, height: S.H - S.mt - S.mb, fill: "transparent", style: "cursor:crosshair" }, svg);
+  const pick = e => {
+    const [px] = svgPoint(svg, e);
+    const t = Math.min(xmax, Math.max(0, (px - S.ml) / (S.W - S.ml - S.mr) * xmax));
+    return pts[Math.round(t / 0.05)];
+  };
+  let dragging = false;
+  const setB = p => { state.b[i] = Math.round(p.t * 2) / 2; syncSliders(); renderAll(); };
+  hit.addEventListener("pointermove", e => {
+    const p = pick(e);
+    hov.setAttribute("visibility", "visible");
+    hl.setAttribute("x1", sx(p.t)); hl.setAttribute("x2", sx(p.t));
+    hd.setAttribute("cx", sx(p.t)); hd.setAttribute("cy", sy(p.z));
+    showTip(e, `b${"₁₂₃"[i]} = ${fmt(p.t)}<br>z* = <b>${fmt(p.z)}</b><br>price y${"₁₂₃"[i]} = ${fmt(p.y)}`);
+    if (dragging) setB(p);
+  });
+  hit.addEventListener("pointerdown", e => { dragging = true; hit.setPointerCapture(e.pointerId); setB(pick(e)); });
+  hit.addEventListener("pointerup", () => { dragging = false; });
+  hit.addEventListener("pointerleave", () => { hov.setAttribute("visibility", "hidden"); hideTip(); });
+
+  const unit = ["pan", "decorating hour", "oven hour"][i];
+  document.getElementById("sensOut").innerHTML =
+    `At ${RES[i]} = <b>${fmt(cur)}</b>: z* = ${fmt(zc)}. The slope is <b>${fmt(ref)}</b>, so one more ${unit} is worth about <b>$${fmt(ref)}</b>.
+     This price holds for ${RES[i]} in roughly <b>[${fmt(pts[lo].t)}, ${fmt(pts[hi].t)}]</b> (the shaded band).
+     ${ref < 1e-9 ? `The price is 0 here: this resource has spare capacity and is not a bottleneck.` : ""}`;
+}
+document.querySelectorAll('input[name="sres"]').forEach(r => r.addEventListener("change", e => { state.sres = +e.target.value; renderSens(); }));
+
+/* ------------------------------------------------------------------
+   Weak duality strip
+------------------------------------------------------------------- */
+function renderWD() {
+  const svg = document.getElementById("wdSvg"); svg.innerHTML = "";
+  const W = 620, ml = 30, mr = 20, X = 110, sx = v => ml + Math.min(v, X) / X * (W - ml - mr);
+  const ink = css("--text-primary"), ink2 = css("--text-secondary"), muted = css("--text-muted"), grid = css("--grid"), surf = css("--surface-1");
+  const c1 = css("--series-1"), c2 = css("--series-2");
+  const P = [], Dv = [];
+  while (P.length < 45) { const x1 = Math.random() * 4, x2 = Math.random() * 6; if (3 * x1 + 2 * x2 <= 18) P.push(3 * x1 + 5 * x2); }
+  while (Dv.length < 45) { const y = [0, 0, 0].map(() => Math.random() * 3); if (y[0] + 3 * y[2] >= 3 && 2 * y[1] + 2 * y[2] >= 5) Dv.push(4 * y[0] + 12 * y[1] + 18 * y[2]); }
+  P.push(36); Dv.push(36);
+  for (let v = 0; v <= X; v += 10) {
+    el("line", { x1: sx(v), y1: 20, x2: sx(v), y2: 130, stroke: grid }, svg);
+    el("text", { x: sx(v), y: 148, "text-anchor": "middle", "font-size": 11, fill: muted }, svg).textContent = v === X ? "110+" : v;
+  }
+  el("line", { x1: sx(36), y1: 14, x2: sx(36), y2: 134, stroke: ink, "stroke-width": 1.5 }, svg);
+  el("text", { x: sx(36) + 5, y: 164, "font-size": 11, fill: ink, "font-weight": 600 }, svg).textContent = "z* = w* = 36";
+  el("text", { x: ml, y: 14, "font-size": 11, fill: ink2 }, svg).textContent = "plans x: profit";
+  el("text", { x: ml, y: 126, "font-size": 11, fill: ink2 }, svg).textContent = "prices y: bound";
+  const dotRow = (vals, y, color, label) => vals.forEach(v => {
+    const cy = y + (Math.random() - 0.5) * 22;
+    el("circle", { cx: sx(v), cy, r: 4.5, fill: color, stroke: surf, "stroke-width": 1.5 }, svg);
+    const h = el("circle", { cx: sx(v), cy, r: 8, fill: "transparent" }, svg);
+    h.addEventListener("mousemove", e => showTip(e, `${label}: <b>${fmt(v)}</b>`));
+    h.addEventListener("mouseleave", hideTip);
+  });
+  dotRow(P, 48, c1, "primal value c·x");
+  dotRow(Dv, 96, c2, "dual value b·y");
+  document.getElementById("wdOut").textContent = `Highest plan: ${fmt(Math.max(...P))}. Lowest price bound: ${fmt(Math.min(...Dv))}. Every blue dot sits left of every orange dot.`;
+}
+document.getElementById("resample").addEventListener("click", renderWD);
+
+/* ------------------------------------------------------------------ */
+function renderAll() { renderGeo(); renderSens(); }
+renderBound(); renderAll(); renderWD();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { renderAll(); renderWD(); });
+</script>
+</body>
+</html>
