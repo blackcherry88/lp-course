@@ -77,3 +77,6 @@ site/
 .vscode/
 .idea/
 .DS_Store
+
+# Local reference notes (not for publishing)
+lp-30days-learning.html
