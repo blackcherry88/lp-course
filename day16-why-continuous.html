@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 16 — Why the assignment LP can drop "integer"</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface-0: #f4f3f0;
+  --surface-1: #fcfcfb;
+  --surface-2: #efeeea;
+  --border: #dddcd6;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #85847e;
+  --grid: #e6e5e0;
+  --series-1: #2a78d6;   /* value / assignment A   */
+  --series-2: #eb6834;   /* minus sign / option B  */
+  --series-3: #1baf7a;   /* plus sign / integer    */
+  --accent-bg: #e8f0fb;
+  --good: #0a7a33;
+  --bad: #c0362c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-0: #121211;
+    --surface-1: #1a1a19;
+    --surface-2: #242422;
+    --border: #3a3a37;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #8f8e86;
+    --grid: #2c2c2a;
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-3: #199e70;
+    --accent-bg: #1d2a3b;
+    --good: #4cc46f;
+    --bad: #f07a6e;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--surface-0); color: var(--text-primary);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 940px; margin: 0 auto; padding: 32px 20px 80px; }
+h1 { font-size: 2.1rem; line-height: 1.2; margin: 0 0 6px; }
+h2 { font-size: 1.45rem; margin: 0 0 4px; }
+h3 { font-size: 1.1rem; margin: 22px 0 6px; }
+.kicker { text-transform: uppercase; letter-spacing: .08em; font-size: .78rem; color: var(--text-muted); font-weight: 600; }
+.sub { color: var(--text-secondary); margin-top: 0; }
+section.card {
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+  padding: 24px 26px; margin: 22px 0;
+}
+.big-idea { background: var(--accent-bg); border-radius: 10px; padding: 16px 20px; margin: 16px 0; font-size: 1.08rem; }
+.callout { border-left: 4px solid var(--series-1); background: var(--surface-2); padding: 10px 16px; border-radius: 0 8px 8px 0; margin: 14px 0; }
+.callout.warn { border-left-color: var(--series-2); }
+.callout.link { border-left-color: var(--series-3); }
+.intuition { border-left: 4px solid var(--series-3); padding: 2px 0 2px 16px; margin: 12px 0; }
+.intuition > b:first-child { display: block; color: var(--text-secondary); font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; }
+pre, code, .lp { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-size: .92em; }
+pre { background: var(--surface-2); padding: 14px 16px; border-radius: 8px; overflow-x: auto; font-size: .88rem; line-height: 1.5; }
+.lp { background: var(--surface-2); padding: 12px 16px; border-radius: 8px; white-space: pre; overflow-x: auto; font-size: .95rem; line-height: 1.55; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: .94rem; }
+th, td { border-bottom: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { color: var(--text-secondary); font-weight: 600; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.toc { columns: 2; padding-left: 20px; }
+@media (max-width: 600px) { .toc { columns: 1; } }
+.toc li { margin: 2px 0; }
+a { color: var(--series-1); }
+.back { font-size: .85rem; display: inline-block; margin-top: 10px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 10px 0; }
+.ctl label { display: flex; justify-content: space-between; font-size: .9rem; color: var(--text-secondary); }
+.ctl label b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+input[type=range] { width: 100%; accent-color: var(--series-1); }
+input[type=range]:disabled { opacity: .4; }
+button {
+  font: inherit; font-size: .88rem; padding: 5px 12px; border-radius: 6px; cursor: pointer;
+  background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); margin: 2px 4px 2px 0;
+}
+button:hover:not(:disabled) { border-color: var(--text-muted); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { border-color: var(--series-1); box-shadow: inset 0 0 0 1px var(--series-1); }
+.readout { background: var(--surface-2); border-radius: 8px; padding: 12px 16px; margin: 10px 0; font-variant-numeric: tabular-nums; }
+.ok { color: var(--good); font-weight: 600; }
+.no { color: var(--bad); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .85rem; color: var(--text-secondary); margin: 6px 0; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--sw); }
+.legend span.line::before { width: 14px; height: 2px; border-radius: 1px; }
+.legend span.dash::before { width: 14px; height: 0; border-top: 2px dashed var(--sw); background: none; }
+svg { display: block; width: 100%; height: auto; touch-action: none; }
+svg text { font-family: system-ui, sans-serif; }
+.chart { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; position: relative; }
+.tip {
+  position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: 6px; padding: 6px 10px; font-size: .82rem; box-shadow: 0 2px 8px rgba(0,0,0,.12);
+  white-space: nowrap; display: none; z-index: 2;
+}
+.lab { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 800px) { .lab { grid-template-columns: 1fr; } }
+details { background: var(--surface-2); border-radius: 8px; padding: 8px 14px; margin: 8px 0; }
+details summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: 6px; }
+details.proof { background: var(--surface-1); border: 1px solid var(--border); }
+.mini { background: var(--surface-2); border-radius: 8px; padding: 12px 14px; font-size: .93rem; }
+.mini b { display: block; margin-bottom: 4px; }
+.small { font-size: .86rem; color: var(--text-secondary); }
+.steps { counter-reset: s; list-style: none; padding-left: 0; }
+.steps li { counter-increment: s; position: relative; padding-left: 34px; margin: 12px 0; }
+.steps li::before {
+  content: counter(s); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent-bg); color: var(--series-1); font-weight: 700; font-size: .85rem; text-align: center; line-height: 24px;
+}
+/* matrix grid */
+table.mat { width: auto; border-collapse: separate; border-spacing: 4px; margin: 6px 0; }
+table.mat th { border: 0; font-size: .78rem; color: var(--text-muted); text-align: center; padding: 0 4px; font-weight: 500; }
+table.mat td {
+  border: 1px solid var(--border); border-radius: 6px; width: 62px; height: 52px; padding: 0;
+  text-align: center; vertical-align: middle; position: relative; font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--series-1) calc(var(--v, 0) * 55%), var(--surface-1));
+}
+table.mat td .val { font-weight: 600; font-size: 1rem; }
+table.mat td .c { position: absolute; top: 2px; right: 5px; font-size: .68rem; color: var(--text-muted); }
+table.mat td.frac { border: 1px dashed var(--text-muted); }
+table.mat td.plus  { box-shadow: inset 0 0 0 3px var(--series-3); }
+table.mat td.minus { box-shadow: inset 0 0 0 3px var(--series-2); }
+table.mat td .sg { position: absolute; bottom: 1px; left: 5px; font-size: .8rem; font-weight: 700; color: var(--text-primary); }
+table.mat.sm td { width: 46px; height: 36px; }
+.mats { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+.mats .op { font-size: 1.2rem; color: var(--text-secondary); }
+.mats figure { margin: 0; text-align: center; }
+.mats figcaption { font-size: .8rem; color: var(--text-secondary); }
+table.inc { width: auto; border-collapse: separate; border-spacing: 2px; font-variant-numeric: tabular-nums; font-size: .8rem; margin: 4px 0; }
+table.inc th, table.inc td { border: 0; padding: 0; text-align: center; width: 30px; height: 24px; }
+table.inc th { color: var(--text-muted); font-weight: 500; font-size: .72rem; }
+table.inc th.rh { text-align: right; padding-right: 6px; width: auto; white-space: nowrap; }
+table.inc td { background: var(--surface-2); border-radius: 4px; color: var(--text-muted); }
+table.inc td.one { background: color-mix(in srgb, var(--series-1) 30%, var(--surface-1)); color: var(--text-primary); font-weight: 600; }
+table.inc tr.gap th, table.inc tr.gap td { border-top: 6px solid transparent; }
+table.inc .hot { outline: 2px solid var(--series-2); outline-offset: -1px; }
+table.inc td.one.hot { background: color-mix(in srgb, var(--series-2) 35%, var(--surface-1)); }
+#log { font-size: .86rem; color: var(--text-secondary); padding-left: 20px; margin: 6px 0; max-height: 220px; overflow-y: auto; }
+#log li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<main>
+
+<div class="kicker">LP course · Day 16</div>
+<h1>Why the assignment LP can drop "integer"</h1>
+<p class="sub">In <a href="day16-assignment_gurobi.ipynb">day16-assignment_gurobi.ipynb</a> we replaced <code>vtype=GRB.BINARY</code> with a plain continuous <code>x &gt;= 0</code> and still got a clean 0/1 answer. This page explains why that is guaranteed, not luck, and when the guarantee stops holding. Read the overview first; every step links to a deeper section, and every proof starts with the picture before the algebra.</p>
+
+<div class="big-idea">
+<b>The idea in one paragraph.</b> An LP's best answer always sits at a <b>corner</b> of the feasible region. For the assignment constraints, <b>every corner is a whole assignment</b> (a 0/1 matrix with one 1 per row and column). Every other feasible point is just a <b>blend</b> of assignments, and a blend can never cost less than the cheapest assignment in it. So the LP has no fractional answer worth choosing, and declaring the variables integer adds nothing.
+</div>
+
+<!-- ============================================================ -->
+<section class="card" id="overview">
+<div class="kicker">Level 1 · The argument in four steps</div>
+<h2>The chain of reasoning</h2>
+<ol class="steps">
+  <li><b>The LP optimum is at a corner (vertex).</b> A linear cost is a tilted plane; sliding downhill over a polytope you end up at a corner. You saw this in <a href="day03-vertices.ipynb">Day 3</a>, and in <a href="day08-bases.ipynb">Day 8</a> that corners are exactly the basic feasible solutions the simplex method visits (<a href="day09-simplex.ipynb">Day 9</a>).</li>
+  <li><b>A fractional point is a blend of assignments, so it never beats the best one.</b> Cost is linear, so the cost of a blend is the same blend of costs. An average can't be below its smallest ingredient. → <a href="#small">§1 the 2×2 case</a>, <a href="#blend">§2 blends</a></li>
+  <li><b>Every corner of the assignment region is a 0/1 assignment.</b> Any fractional point has a "wiggle": a ± cycle you can push both ways while staying feasible, so it sits in the middle of a segment, not at a corner. → <a href="#lab">§3 lab</a>, <a href="#proof">§4 proof</a></li>
+  <li><b>The general reason: total unimodularity.</b> Corners are solutions of B·x = b. Fractions can only enter through dividing by det(B). The constraint matrix A here is the 2n × n² incidence matrix of the driver–route graph (not the n × n cost matrix), and every det(B) taken from it is ±1. The same argument covers transportation and min-cost flow. → <a href="#tu">§5 TU</a></li>
+</ol>
+<p>Then: <a href="#breaks">§6 where it breaks</a> (odd cycles, side constraints) and <a href="#solver">§7 what this means for the solver</a> (ties, barrier, rounding).</p>
+</section>
+
+<ol class="toc">
+  <li><a href="#small">The smallest case: 2 drivers, 2 routes</a></li>
+  <li><a href="#blend">Fractional = a blend of assignments</a></li>
+  <li><a href="#lab">Lab: cancel the cycles</a></li>
+  <li><a href="#proof">Proof: every corner is 0/1</a></li>
+  <li><a href="#tu">The general tool: total unimodularity</a></li>
+  <li><a href="#breaks">Where the magic breaks</a></li>
+  <li><a href="#solver">What it means for the solver</a></li>
+  <li><a href="#python">Checking it in Python</a></li>
+  <li><a href="#quiz">Self-check</a></li>
+</ol>
+
+<!-- ============================================================ -->
+<section class="card" id="small">
+<div class="kicker">Deep dive · step 2 · the smallest case</div>
+<h2>2 drivers, 2 routes: the whole region is one segment</h2>
+<div class="intuition"><b>Intuition</b>
+With 2 drivers and 2 routes, the four "sum to 1" equations leave only <b>one</b> free number. If driver 0 puts a share <i>a</i> on route 0, then driver 0 puts 1−<i>a</i> on route 1, route 0 gets 1−<i>a</i> from driver 1, and driver 1 puts <i>a</i> on route 1. The feasible region is a line segment, and its two ends are the two possible assignments.
+</div>
+<div class="lp">X(a) = [ a    1−a ]  =  a · [1 0]  +  (1−a) · [0 1]
+       [ 1−a  a   ]        [0 1]            [1 0]
+              0 ≤ a ≤ 1      "identity"        "swap"</div>
+<p>The cost is linear in <i>a</i>, so it is a straight line from the swap cost (at a = 0) to the identity cost (at a = 1). A straight line on a segment is lowest at one of its ends. Drag the slider or the chart:</p>
+
+<div class="lab">
+<div>
+  <div class="mats">
+    <figure><table class="mat" id="m2"></table><figcaption>X(a), cost in the corner</figcaption></figure>
+  </div>
+  <div class="ctl"><label>share a <b id="aval">0.50</b></label><input type="range" id="a" min="0" max="1" step="0.01" value="0.5"></div>
+  <div class="controls">
+    <button id="c2rand">Random costs</button><button id="c2tie">Make a tie</button><button id="c2reset">Reset</button>
+  </div>
+  <div class="readout" id="r2"></div>
+</div>
+<div>
+  <div class="chart"><svg id="s2" viewBox="0 0 420 240" aria-label="cost of X(a) as a function of a"></svg><div class="tip" id="tip2"></div></div>
+  <div class="legend"><span class="line" style="--sw: var(--series-1)">cost(a)</span><span style="--sw: var(--text-primary)">current a</span></div>
+</div>
+</div>
+<p>Try <b>Make a tie</b>: when both ends cost the same, the line is flat and <em>every</em> a is optimal, including a = 0.5. That case matters for solvers; see <a href="#solver">§7</a>.</p>
+<a class="back" href="#overview">↑ back to the overview</a>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="blend">
+<div class="kicker">Deep dive · step 2 · the 4×4 case</div>
+<h2>Fractional = a blend of assignments</h2>
+<div class="intuition"><b>Intuition</b>
+In 4×4 there are 24 assignments instead of 2, but the picture is the same. Any feasible fractional X can be written as a weighted average of whole assignments. Cost is linear, so cost(X) is the same weighted average of their costs. An average is never below the smallest number being averaged.
+</div>
+<p>Example with the notebook's cost matrix: blend three assignments with weights 0.5, 0.3, 0.2.</p>
+<div class="mats" id="blendfig"></div>
+<div class="lp">cost(X) = 0.5 · 13  +  0.3 · 14  +  0.2 · 21  =  14.9   ≥  13 = cheapest ingredient</div>
+<p>So X can't beat assignment A, and A can't beat the best assignment overall. Whatever fractional point the LP looks at, some whole assignment is at least as good.</p>
+
+<details class="proof"><summary>Formal statement: the Birkhoff–von Neumann theorem</summary>
+<p>A matrix X with x<sub>ij</sub> ≥ 0 and every row and column summing to 1 is called <b>doubly stochastic</b>. These are exactly the feasible points of the assignment LP.</p>
+<p><b>Theorem (Birkhoff 1946, von Neumann 1953).</b> Every doubly stochastic matrix is a convex combination of permutation matrices. Equivalently, the feasible region (the <i>Birkhoff polytope</i>) has the n! permutation matrices as its vertices and nothing else.</p>
+<p>It follows from §4: a bounded polytope is the convex hull of its vertices, and §4 shows those vertices are the permutation matrices. The lab in §3 is a constructive version: each cycle push peels the point toward an assignment.</p>
+</details>
+<a class="back" href="#overview">↑ back to the overview</a>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="lab">
+<div class="kicker">Deep dive · step 3 · interactive</div>
+<h2>Lab: cancel the cycles</h2>
+<div class="intuition"><b>Intuition</b>
+Look only at the <b>fractional</b> cells (dashed). A row with one fractional cell is impossible: the other cells are 0 or 1, so the fractional one would have to be 1 minus an integer. So every row and column that has a fractional cell has <b>at least two</b>. That means you can walk row → column → row → … through fractional cells without getting stuck, and you must eventually come back: a <b>cycle</b>.
+<br><br>
+Put <b>+</b> and <b>−</b> alternately around the cycle. Each row and column on the cycle gets one + and one −, so its sum stays 1. Move by t: the cost changes in a straight line. Push in the cheaper direction until a cell hits 0. Fewer fractional cells remain; repeat.
+</div>
+
+<div class="lab">
+<div>
+  <table class="mat" id="m4"></table>
+  <div class="legend">
+    <span style="--sw: var(--series-1)">shade = value of x<sub>ij</sub></span>
+    <span style="--sw: var(--series-3)">+ cell (gains t)</span>
+    <span style="--sw: var(--series-2)">− cell (loses t)</span>
+  </div>
+  <div class="controls">
+    <button id="bfind" class="primary">1 · Find a cycle</button>
+    <button id="bpush">2 · Push downhill</button>
+    <button id="brun">Run to the end</button>
+  </div>
+  <div class="controls">
+    <button id="bnew">New random start</button>
+    <button id="breset">Reset to the §2 example</button>
+  </div>
+</div>
+<div>
+  <div class="ctl"><label>move along the cycle, t <b id="tval">—</b></label><input type="range" id="t" min="0" max="1" step="0.001" value="0" disabled></div>
+  <div class="chart"><svg id="s4" viewBox="0 0 420 200" aria-label="cost along the cycle as a function of t"></svg><div class="tip" id="tip4"></div></div>
+  <div class="readout" id="r4"></div>
+</div>
+</div>
+<ol id="log"></ol>
+<p class="small">Each push makes at least one fractional cell 0 (and often makes others 0 or 1), and never raises the cost. After a few pushes the matrix is a whole assignment that costs no more than where you started. This peeling is not the full optimizer, so the final cost need not be 13; simplex also moves between corners to find the best one.</p>
+<a class="back" href="#overview">↑ back to the overview</a>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="proof">
+<div class="kicker">Deep dive · step 3 · proof</div>
+<h2>Proof: every corner is 0/1</h2>
+<div class="intuition"><b>Intuition</b>
+A <b>corner</b> is a point you can't wiggle: there is no direction you can move both forwards and backwards and stay feasible. (The middle of a segment can be wiggled along the segment; its ends can't.) The lab shows every fractional X has a wiggle, the ± cycle. So a fractional X is never a corner. Corners are therefore integer, and integers between 0 and 1 are 0 or 1.
+</div>
+
+<details class="proof"><summary>Formal proof</summary>
+<p><b>Setup.</b> Let X be feasible (x ≥ 0, rows and columns sum to 1) with at least one 0 &lt; x<sub>ij</sub> &lt; 1. Build a bipartite graph G: one node per row, one node per column, and an edge (i, j) for every fractional entry.</p>
+<p><b>Claim 1. Every node of G that has an edge has at least two.</b> Suppose row i has exactly one fractional entry x<sub>ij</sub>. The other entries of the row are in {0, 1} (they are in [0, 1] because the row sums to 1 and entries are ≥ 0, and they are not fractional), so their sum is an integer k. Then x<sub>ij</sub> = 1 − k is an integer. Contradiction. Columns are the same.</p>
+<p><b>Claim 2. G has a cycle.</b> Start at any node with an edge and keep walking, never going straight back along the edge you arrived on. Claim 1 means you are never stuck. G is finite, so you eventually revisit a node; the part of the walk since the first visit is a cycle.</p>
+<p><b>Claim 3. The cycle has even length, so ± signs alternate consistently.</b> G is bipartite, so the cycle alternates row, column, row, column… and has length 2k. Label its edges e<sub>1</sub>, …, e<sub>2k</sub> in order. Define D with D = +1 on odd edges, −1 on even edges, 0 elsewhere. Each node on the cycle touches exactly two consecutive cycle edges, one + and one −, so every row sum and column sum of D is 0.</p>
+<p><b>Claim 4. X is not a vertex.</b> Let ε = min over cycle edges of min(x<sub>e</sub>, 1 − x<sub>e</sub>) &gt; 0. Then X + εD and X − εD are both ≥ 0 and satisfy every equation, they are different, and</p>
+<div class="lp">X = ½ (X + εD) + ½ (X − εD)</div>
+<p>so X is the midpoint of two feasible points, not a vertex. Hence every vertex is integer; with 0 ≤ x ≤ 1 (implied, see the notebook) it is 0/1 with one 1 per row and column: a permutation matrix. ∎</p>
+</details>
+
+<div class="callout link"><b>The same wiggle shows optimality, not just corner-ness.</b> cost(X ± εD) = cost(X) ± ε·(C·D). If C·D ≠ 0, one direction is strictly cheaper, so a fractional X can't be the unique optimum. If C·D = 0, you can move for free toward a corner. That's what the lab's "push downhill" does.</div>
+<a class="back" href="#overview">↑ back to the overview</a>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="tu">
+<div class="kicker">Deep dive · step 4 · the general tool</div>
+<h2>Total unimodularity: fractions are born in a division</h2>
+<div class="intuition"><b>Intuition</b>
+From <a href="day08-bases.ipynb">Day 8</a>: a corner is a basic solution, found by solving a square system B·x<sub>B</sub> = b. Cramer's rule writes each entry as a ratio of determinants:
+<div class="lp">x_k = det(B_k) / det(B)        (B_k = B with column k replaced by b)</div>
+The numerator is an integer whenever A and b are integers. The <b>only</b> place a fraction can appear is the division by det(B). If every det(B) is ±1, there is nothing to divide by, and every corner is integer.
+</div>
+<p>A matrix is <b>totally unimodular (TU)</b> if every square submatrix has determinant −1, 0, or +1. (Asking it of every submatrix, not just bases, is easier to check and survives adding slack columns or bound rows.)</p>
+<div class="callout"><b>Theorem.</b> If A is TU and b is an integer vector, every vertex of {x : Ax = b, x ≥ 0} is integer.<br><span class="small">Proof: a vertex is x<sub>B</sub> = B⁻¹b with B a nonsingular square submatrix of A (drop redundant rows first; a submatrix of a TU matrix is TU). det(B) = ±1, so Cramer gives integers.</span></div>
+
+<h3 id="whatA">First: what is A? (Not the n × n cost matrix)</h3>
+<p>Three different objects are in play, and only one of them is A:</p>
+<table>
+<tr><th>Object</th><th>Shape</th><th class="num">n = 4</th><th>Role</th></tr>
+<tr><td>C, the costs</td><td>n × n</td><td class="num">4 × 4</td><td>data in the objective</td></tr>
+<tr><td>X, the decisions</td><td>n × n, flattened to a vector x of length n²</td><td class="num">16</td><td>x = (x<sub>00</sub>, x<sub>01</sub>, …, x<sub>33</sub>); x<sub>ij</sub> sits at position i·n + j</td></tr>
+<tr><td><b>A, the constraints</b></td><td><b>2n × n²</b></td><td class="num"><b>8 × 16</b></td><td>Ax = 1 says "each driver once, each route once"</td></tr>
+</table>
+<div class="intuition"><b>Intuition: A is a graph written as a table</b>
+Draw every driver and every route as a node, and every possible pairing (i, j) as an edge: the complete bipartite graph. A has <b>one row per node</b> (n drivers + n routes = 2n) and <b>one column per edge</b> (n · n = n²). Put a 1 where a node is an endpoint of an edge. Every edge has two endpoints, so every column has exactly two 1s: one in the driver block and one in the route block. This is the graph's <b>node–edge incidence matrix</b>.
+</div>
+<div class="controls"><span class="small">size:</span>
+  <button data-n="2" class="nbtn primary">n = 2</button><button data-n="3" class="nbtn">n = 3</button><button data-n="4" class="nbtn">n = 4</button>
+  <span class="small">Hover a column to see its edge and its two 1s.</span></div>
+<div class="lab" style="grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);">
+  <div style="overflow-x:auto"><table class="inc" id="incA"></table></div>
+  <div class="chart"><svg id="sK" viewBox="0 0 260 230" aria-label="complete bipartite graph between drivers and routes"></svg></div>
+</div>
+<p class="small" id="incCap"></p>
+<p>Reading Ax = 1 row by row: a driver row adds up that driver's n edges and requires the total to be 1; a route row does the same for the route. In graph terms, a 0/1 solution picks a set of edges touching every node exactly once: a <b>perfect matching</b>, which is an assignment.</p>
+<div class="callout link"><b>Same matrix as the min-cost flow notebook, up to signs.</b> Multiply the route rows by −1. Each column then has +1 at its driver and −1 at its route: the directed node–arc incidence matrix used in <a href="day16-assignment_flow.ipynb">day16-assignment_flow.ipynb</a>, with arcs driver → route. Flipping a row's sign only flips determinant signs, so TU is unaffected.</div>
+<p class="small">Rank: A has 2n rows but rank 2n − 1. Adding up all driver rows gives the all-ones row, and so does adding up all route rows, so one equation is redundant. For n = 4 that's rank 7 (see the side note below).</p>
+
+<h3>Why the assignment matrix is TU</h3>
+<div class="intuition"><b>Intuition</b>
+Each variable x<sub>ij</sub> appears in exactly two constraints: driver i's and route j's. So each column of A (one per edge) has exactly two 1s, one in the "driver" block and one in the "route" block. Take any square piece of A: either some column is nearly empty (expand along it and shrink the problem), or every column has both of its 1s inside the piece, and then "sum of driver rows − sum of route rows = 0" makes the determinant 0.
+</div>
+<details class="proof"><summary>Formal proof (induction on the size k)</summary>
+<p>Let S be a k×k submatrix of A. k = 1: entries are 0 or 1. ✓ For k &gt; 1, three cases:</p>
+<ol>
+  <li><b>S has an all-zero column.</b> det S = 0.</li>
+  <li><b>S has a column with exactly one 1.</b> Expand the determinant along that column: det S = ±det S′, with S′ a (k−1)×(k−1) submatrix of A. By induction det S′ ∈ {−1, 0, 1}.</li>
+  <li><b>Every column of S has two 1s.</b> Then each column has one 1 in a driver row of S and one in a route row of S. Summing the driver rows of S gives all ones; so does summing the route rows. Their difference is the zero vector, so the rows of S are dependent and det S = 0. ∎</li>
+</ol>
+</details>
+
+<h3>Same proof, more problems</h3>
+<table>
+<tr><th>Problem</th><th>Column structure</th><th>Integer data ⇒ integer LP corners</th></tr>
+<tr><td>Assignment (today)</td><td>one 1 in a driver row, one 1 in a route row</td><td>0/1 assignments</td></tr>
+<tr><td>Transportation (<a href="day15-transport-gurobi.ipynb">Day 15</a>)</td><td>same, with supplies/demands on the right-hand side</td><td>integer shipments when supplies and demands are integer</td></tr>
+<tr><td>Min-cost flow (<a href="day16-assignment_flow.ipynb">day16 flow</a>)</td><td>node-arc incidence: one +1 (tail), one −1 (head)</td><td>integer flows when supplies and capacities are integer; case 3 uses "sum of all rows = 0"</td></tr>
+</table>
+
+<div class="callout warn"><b>Side note: these corners are degenerate.</b> A is 8 × 16 with rank 7 (the driver rows and the route rows each add up to the all-ones row), so a basis has 7 variables, but a permutation has only 4 nonzeros. Three basic variables sit at 0: the degeneracy from <a href="day10-degeneracy.ipynb">Day 10</a>. Many bases describe the same corner, which is why simplex can take pivots on assignment problems that don't change the cost.</div>
+<a class="back" href="#overview">↑ back to the overview</a>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="breaks">
+<div class="kicker">Deep dive · limits</div>
+<h2>Where the magic breaks</h2>
+<p>The proof used two things: the cycle can be signed ± consistently (needs <b>even cycles</b>, i.e. a bipartite structure), and there are <b>no other constraints</b> to cut new corners into the region. Remove either and fractional corners appear.</p>
+
+<h3>1 · Odd cycles: matching people in a triangle</h3>
+<p>Three people a, b, c; pick pairs so nobody is in two pairs; maximise the number of pairs. Integer best: 1 pair. The LP puts ½ on every edge and gets 1.5.</p>
+<div class="two">
+<div class="chart"><svg id="sEven" viewBox="0 0 260 200" aria-label="even cycle: signs close consistently"></svg></div>
+<div class="chart"><svg id="sOdd" viewBox="0 0 260 200" aria-label="odd cycle: signs clash"></svg></div>
+</div>
+<p>On an even cycle every node sees one + and one −, so you can wiggle. On the triangle, alternating + − + puts two +s at node a; the wiggle would break a's constraint, so (½, ½, ½) can't be wiggled and <b>is</b> a corner. Bipartite graphs (drivers vs routes) have only even cycles, which is exactly why assignment is safe.</p>
+<p>The determinant view says the same thing. The triangle's incidence matrix (rows = people, columns = pairs) is not TU:</p>
+<div class="lp">        ab  bc  ca
+   a  [  1   0   1 ]
+   b  [  1   1   0 ]      det = 2,  so Cramer's rule divides by 2  →  the ½'s
+   c  [  0   1   1 ]</div>
+<p class="small">In general, a graph's unsigned incidence matrix is TU exactly when the graph is bipartite.</p>
+
+<h3>2 · One extra constraint: a time budget</h3>
+<p>Give each driver–route pair a time in hours and require total time ≤ 11:</p>
+<div class="lp">T = [[3,5,2,4],[4,2,5,3],[2,4,3,5],[5,3,4,2]]       Σ T_ij x_ij ≤ 11</div>
+<p>The cheapest assignment A (cost 13) takes 14 hours: too slow. Each dot below is one of the 24 assignments. The LP region, seen in (hours, cost), is the convex hull of these dots, cut by the budget line. The cut makes a <b>new corner</b> halfway between A and a fast but pricey assignment B. The LP picks it:</p>
+<div class="chart"><svg id="sBud" viewBox="0 0 620 330" aria-label="24 assignments by hours and cost with the budget line"></svg><div class="tip" id="tipB"></div></div>
+<div class="legend">
+  <span style="--sw: var(--text-muted)">other assignments</span>
+  <span style="--sw: var(--series-1)">A: cheapest, too slow</span>
+  <span style="--sw: var(--series-2)">B: fast, pricey</span>
+  <span style="--sw: var(--series-3)">best integer within budget</span>
+  <span style="--sw: var(--text-primary)">LP optimum (fractional)</span>
+  <span class="dash" style="--sw: var(--text-secondary)">budget: 11 h</span>
+</div>
+<table>
+<tr><th>Model</th><th class="num">cost</th><th>solution</th></tr>
+<tr><td>LP (continuous)</td><td class="num">16.5</td><td>½ A + ½ B: six cells at 0.5, driver 3 → route 3 at 1</td></tr>
+<tr><td>MIP (binary)</td><td class="num">18</td><td>identity: 0→0, 1→1, 2→2, 3→3 (10 h)</td></tr>
+</table>
+<p>The budget row has coefficients like 3, 5, 2 that break total unimodularity. With it you need <code>vtype=GRB.BINARY</code> again, and the LP value 16.5 becomes a <b>lower bound</b>: the starting point for branch-and-bound later in the course.</p>
+<a class="back" href="#overview">↑ back to the overview</a>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="solver">
+<div class="kicker">Deep dive · practice</div>
+<h2>What it means for the solver</h2>
+<div class="grid3" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px;">
+<div class="mini"><b>The guarantee is about corners.</b>Theory says some optimal solution is 0/1, and every corner is. Simplex returns a corner, so you get 0/1. Our cost matrix also has a unique optimum (13, next best 14), so there is nothing else to return.</div>
+<div class="mini"><b>Ties can give fractions.</b>With several optimal assignments, every blend of them is optimal too (the flat line in §1). Barrier without crossover returns the "centre" of that set. With all costs equal to 1, Gurobi's <code>Method=2, Crossover=0</code> returns 0.25 in every cell. The default runs crossover and returns a corner.</div>
+<div class="mini"><b>Read with a tolerance.</b>Floats come back as 0.9999999998 or −0.0. Use <code>x.X &gt; 0.5</code> or <code>np.round</code>, as the notebook does, rather than <code>== 1</code>.</div>
+<div class="mini"><b>Why the LP is worth it.</b>Same answer, plus duals: <code>drivers.Pi</code> and <code>routes.Pi</code> price each driver and route (<a href="day12-duality.html">Day 12</a>, <a href="day14-sensitivity.ipynb">Day 14</a>). A MIP doesn't give you those.</div>
+</div>
+<a class="back" href="#overview">↑ back to the overview</a>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="python">
+<div class="kicker">Check it yourself</div>
+<h2>Checking it in Python</h2>
+<p>Brute force: the LP optimum equals the best of all 24 assignments.</p>
+<pre>import itertools, numpy as np
+C = np.array([[9,2,7,8],[6,4,3,7],[5,8,1,8],[7,6,9,4]], float)
+best = min((sum(C[i, p[i]] for i in range(4)), p) for p in itertools.permutations(range(4)))
+print(best)                      # (13.0, (1, 0, 2, 3))   driver i -> route p[i]</pre>
+<p>Total unimodularity, by brute force on the 3×3 assignment matrix (6×9, every square submatrix):</p>
+<pre>m = 3
+A = np.zeros((2*m, m*m))
+for i in range(m): A[i, i*m:(i+1)*m] = 1      # driver rows
+for j in range(m): A[m+j, j::m] = 1           # route rows
+dets = {round(np.linalg.det(A[np.ix_(R, K)]))
+        for k in range(1, 2*m+1)
+        for R in itertools.combinations(range(2*m), k)
+        for K in itertools.combinations(range(m*m), k)}
+print(dets)                      # {0, 1, -1}</pre>
+<p>A tie, solved by barrier without crossover, gives a non-corner optimum:</p>
+<pre>mdl = gp.Model(); mdl.Params.Method = 2; mdl.Params.Crossover = 0
+x = mdl.addMVar((4, 4), lb=0.0)
+mdl.setObjective(x.sum())                    # every assignment costs 4
+mdl.addConstr(x.sum(axis=0) == 1); mdl.addConstr(x.sum(axis=1) == 1)
+mdl.optimize(); print(np.round(x.X, 3))      # 0.25 everywhere; default settings return a permutation</pre>
+<a class="back" href="#overview">↑ back to the overview</a>
+</section>
+
+<!-- ============================================================ -->
+<section class="card" id="quiz">
+<div class="kicker">Self-check</div>
+<h2>Test yourself</h2>
+<details><summary>1. With costs [[4,1],[2,6]], what does X = [[.5,.5],[.5,.5]] cost, and what is it a blend of?</summary>
+<p>½ · identity + ½ · swap. Cost = ½ · 10 + ½ · 3 = 6.5, between the two ends and above the best (3).</p></details>
+<details><summary>2. A row reads (0.6, 0.4, 0, 0). Could a valid row ever have exactly one fractional entry?</summary>
+<p>No. The other entries would be 0s and 1s summing to an integer k, forcing the fractional one to equal 1 − k, an integer. That's Claim 1 in §4, and why the walk never gets stuck.</p></details>
+<details><summary>3. Where exactly does the proof in §4 use that the graph is bipartite?</summary>
+<p>Claim 3: the cycle must have even length so that + and − alternate and close up. On an odd cycle (the triangle in §6) the signs clash and the wiggle doesn't exist.</p></details>
+<details><summary>4. A transportation problem has supplies (3, 5) and demands (4, 4). Will the LP shipments be integers?</summary>
+<p>Yes, at any corner (which simplex returns). Same TU constraint structure, and b is integer. With a supply of 2.5 they could be fractional: TU needs integer b too.</p></details>
+<details><summary>5. Barrier without crossover returned 0.25 everywhere. Is the solver wrong?</summary>
+<p>No. All assignments tie, so every blend is optimal and 0.25 everywhere is the centre of that optimal set. The theorem promises an optimal <em>corner</em> exists, not that every optimal point is a corner. Run crossover or simplex to get one.</p></details>
+<details><summary>6. You add "total time ≤ 11". Why can a 0.5 now appear at a corner?</summary>
+<p>The new inequality slices through the region and creates corners where the slice meets an edge between two assignments (A and B in §6). The new row's coefficients break TU, so Cramer's rule can divide by numbers other than ±1.</p></details>
+</section>
+
+</main>
+
+<script>
+(() => {
+const N = 4, EPS = 1e-7;
+const C = [[9,2,7,8],[6,4,3,7],[5,8,1,8],[7,6,9,4]];
+const T = [[3,5,2,4],[4,2,5,3],[2,4,3,5],[5,3,4,2]];
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 2) => { const s = (+v).toFixed(d); return s === "-0.00" || s === "-0.0" ? s.slice(1) : s; };
+const short = v => { const r = Math.round(v * 1000) / 1000; return Number.isInteger(r) ? String(r) : fmt(r, 2).replace(/0$/, ""); };
+
+function permutations(n) {
+  const out = [], a = [...Array(n).keys()];
+  const rec = k => { if (k === n) { out.push(a.slice()); return; }
+    for (let i = k; i < n; i++) { [a[k], a[i]] = [a[i], a[k]]; rec(k + 1); [a[k], a[i]] = [a[i], a[k]]; } };
+  rec(0); return out;
+}
+const permMat = p => p.map((j) => Array.from({ length: p.length }, (_, k) => (k === j ? 1 : 0)));
+const costOf = (X, M = C) => X.reduce((s, row, i) => s + row.reduce((t, v, j) => t + v * M[i][j], 0), 0);
+const isFrac = v => v > EPS && v < 1 - EPS;
+
+function renderMat(el, X, M, opts = {}) {
+  const n = X.length, signs = opts.signs || {};
+  let h = "<tr><th></th>" + X[0].map((_, j) => `<th>r${j}</th>`).join("") + "</tr>";
+  for (let i = 0; i < n; i++) {
+    h += `<tr><th>d${i}</th>`;
+    for (let j = 0; j < n; j++) {
+      const v = X[i][j], s = signs[i + "," + j];
+      const cls = [isFrac(v) ? "frac" : "", s === 1 ? "plus" : s === -1 ? "minus" : ""].join(" ");
+      h += `<td class="${cls}" style="--v:${Math.max(0, Math.min(1, v)).toFixed(3)}" title="driver ${i} → route ${j}: x = ${fmt(v, 3)}, cost ${M[i][j]}">` +
+           `<span class="val">${short(v)}</span><span class="c">${M[i][j]}</span>` +
+           (s ? `<span class="sg">${s > 0 ? "+" : "−"}</span>` : "") + "</td>";
+    }
+    h += "</tr>";
+  }
+  el.innerHTML = h;
+}
+
+/* ---------- small chart helper ---------- */
+function axes(W, H, m, xs, ys, xl, yl, xticks, yticks) {
+  const X = v => m.l + (v - xs[0]) / (xs[1] - xs[0]) * (W - m.l - m.r);
+  const Y = v => H - m.b - (v - ys[0]) / (ys[1] - ys[0]) * (H - m.t - m.b);
+  let g = "";
+  yticks.forEach(t => g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(t)}" y2="${Y(t)}" style="stroke:var(--grid)"/>` +
+    `<text x="${m.l - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="11" style="fill:var(--text-muted)">${short(t)}</text>`);
+  xticks.forEach(t => g += `<text x="${X(t)}" y="${H - m.b + 16}" text-anchor="middle" font-size="11" style="fill:var(--text-muted)">${short(t)}</text>`);
+  g += `<line x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}" style="stroke:var(--border)"/>`;
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle" font-size="12" style="fill:var(--text-secondary)">${xl}</text>`;
+  g += `<text x="12" y="${(m.t + H - m.b) / 2}" text-anchor="middle" font-size="12" transform="rotate(-90 12 ${(m.t + H - m.b) / 2})" style="fill:var(--text-secondary)">${yl}</text>`;
+  return { X, Y, g };
+}
+const ticks = (lo, hi, k = 5) => { const step = (hi - lo) / (k - 1); return Array.from({ length: k }, (_, i) => lo + i * step); };
+function nice(lo, hi, target = 4) {            // round domain + ticks to 1/2/5 × 10^k
+  const raw = (hi - lo) / target, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 5, 10].map(f => f * mag).find(v => v >= raw);
+  const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, out = [];
+  for (let v = a; v <= b + step / 2; v += step) out.push(Math.round(v * 1e6) / 1e6);
+  return { dom: [a, b], ticks: out };
+}
+function svgX(svg, evt) { const p = svg.createSVGPoint(); p.x = evt.clientX; p.y = evt.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+function placeTip(tip, wrap, evt, html) {
+  const r = wrap.getBoundingClientRect(); tip.innerHTML = html; tip.style.display = "block";
+  const x = evt.clientX - r.left + 14, y = evt.clientY - r.top + 14;
+  tip.style.left = Math.min(x, r.width - tip.offsetWidth - 6) + "px"; tip.style.top = y + "px";
+}
+
+/* ---------- §1: 2x2 ---------- */
+const C2_DEFAULT = [[4,1],[2,6]];
+let C2 = C2_DEFAULT.map(r => r.slice()), a = 0.5;
+const m2 = { l: 44, r: 16, t: 18, b: 40 }, W2 = 420, H2 = 240;
+function draw2() {
+  const X = [[a, 1 - a], [1 - a, a]];
+  renderMat($("m2"), X, C2);
+  const idc = C2[0][0] + C2[1][1], swc = C2[0][1] + C2[1][0], cur = a * idc + (1 - a) * swc;
+  $("aval").textContent = fmt(a);
+  const lo = Math.min(idc, swc), hi = Math.max(idc, swc);
+  const nk = nice(Math.max(0, lo - 1), hi + 1);
+  const ax = axes(W2, H2, m2, [0, 1], nk.dom, "share a", "cost", [0, .25, .5, .75, 1], nk.ticks);
+  let g = ax.g;
+  g += `<line x1="${ax.X(0)}" y1="${ax.Y(swc)}" x2="${ax.X(1)}" y2="${ax.Y(idc)}" style="stroke:var(--series-1);stroke-width:2"/>`;
+  [[0, swc, "swap", "start"], [1, idc, "identity", "end"]].forEach(([x, y, lab, anc]) => {
+    g += `<circle cx="${ax.X(x)}" cy="${ax.Y(y)}" r="5" style="fill:var(--series-1);stroke:var(--surface-1);stroke-width:2"/>`;
+    const below = (x === 0) === (swc <= idc);   // label the lower end below its dot
+    g += `<text x="${ax.X(x) + (anc === "start" ? 8 : -8)}" y="${ax.Y(y) + (below ? 18 : -9)}" text-anchor="${anc}" font-size="12" style="fill:var(--text-secondary)">${lab} = ${y}</text>`;
+  });
+  g += `<line x1="${ax.X(a)}" x2="${ax.X(a)}" y1="${m2.t}" y2="${H2 - m2.b}" style="stroke:var(--text-muted);stroke-dasharray:3 3"/>`;
+  g += `<circle cx="${ax.X(a)}" cy="${ax.Y(cur)}" r="6" style="fill:var(--text-primary);stroke:var(--surface-1);stroke-width:2"/>`;
+  $("s2").innerHTML = g;
+  const best = idc < swc ? "a = 1 (identity)" : idc > swc ? "a = 0 (swap)" : "any a: it's a tie";
+  $("r2").innerHTML = `cost(a) = a · ${idc} + (1 − a) · ${swc} = <b>${fmt(cur)}</b><br>` +
+    `Lowest at <b>${best}</b>. ` + (idc === swc ? `<span class="small">The line is flat, so fractional a is optimal too.</span>` :
+    `<span class="small">A fractional a is always strictly between the two end costs.</span>`);
+}
+$("a").addEventListener("input", e => { a = +e.target.value; draw2(); });
+const s2 = $("s2");
+s2.addEventListener("pointermove", e => {
+  const p = svgX(s2, e), v = (p.x - m2.l) / (W2 - m2.l - m2.r);
+  if (e.buttons) { a = Math.max(0, Math.min(1, Math.round(v * 100) / 100)); $("a").value = a; draw2(); }
+  const idc = C2[0][0] + C2[1][1], swc = C2[0][1] + C2[1][0], vv = Math.max(0, Math.min(1, v));
+  placeTip($("tip2"), s2.parentNode, e, `a = ${fmt(vv)} · cost = ${fmt(vv * idc + (1 - vv) * swc)}`);
+});
+s2.addEventListener("pointerdown", e => { s2.setPointerCapture(e.pointerId); const p = svgX(s2, e);
+  a = Math.max(0, Math.min(1, Math.round((p.x - m2.l) / (W2 - m2.l - m2.r) * 100) / 100)); $("a").value = a; draw2(); });
+s2.addEventListener("pointerleave", () => $("tip2").style.display = "none");
+$("c2rand").onclick = () => { C2 = [[0,0],[0,0]].map(r => r.map(() => 1 + Math.floor(Math.random() * 9))); draw2(); };
+$("c2tie").onclick = () => { C2 = [[2,3],[4,5]]; draw2(); };
+$("c2reset").onclick = () => { C2 = C2_DEFAULT.map(r => r.slice()); a = 0.5; $("a").value = a; draw2(); };
+draw2();
+
+/* ---------- §2: blend figure ---------- */
+(function blendFig() {
+  const parts = [[0.5, [1,0,2,3], "A"], [0.3, [1,2,0,3], "B"], [0.2, [3,0,2,1], "C"]];
+  const X = Array.from({ length: N }, () => Array(N).fill(0));
+  parts.forEach(([w, p]) => p.forEach((j, i) => X[i][j] += w));
+  const fig = $("blendfig");
+  const mk = (M, cap) => { const f = document.createElement("figure"); const t = document.createElement("table");
+    t.className = "mat sm"; renderMat(t, M, C); f.appendChild(t);
+    const c = document.createElement("figcaption"); c.innerHTML = cap; f.appendChild(c); return f; };
+  const op = s => { const d = document.createElement("span"); d.className = "op"; d.textContent = s; return d; };
+  fig.appendChild(mk(X, `X, cost ${fmt(costOf(X), 1)}`)); fig.appendChild(op("="));
+  parts.forEach(([w, p, nm], k) => { if (k) fig.appendChild(op("+")); fig.appendChild(op(w));
+    fig.appendChild(mk(permMat(p), `${nm}, cost ${costOf(permMat(p))}`)); });
+})();
+
+/* ---------- §3: cycle lab ---------- */
+const EXAMPLE = (() => { const X = Array.from({ length: N }, () => Array(N).fill(0));
+  [[0.5, [1,0,2,3]], [0.3, [1,2,0,3]], [0.2, [3,0,2,1]]].forEach(([w, p]) => p.forEach((j, i) => X[i][j] += w)); return X; })();
+let X4 = EXAMPLE.map(r => r.slice()), cyc = null, t = 0, startCost = costOf(X4), step = 0;
+const ALL = permutations(N);
+
+function findCycle(X) {
+  const adj = Array.from({ length: 2 * N }, () => []);
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (isFrac(X[i][j])) { adj[i].push(N + j); adj[N + j].push(i); }
+  const start = adj.findIndex(l => l.length > 0);
+  if (start < 0) return null;
+  const path = [start]; let prev = -1, u = start;
+  for (let guard = 0; guard < 100; guard++) {
+    const v = adj[u].find(w => w !== prev);
+    if (v === undefined) return null;               // cannot happen for a doubly stochastic X
+    const k = path.indexOf(v);
+    if (k >= 0) {
+      const nodes = path.slice(k), cells = [];
+      for (let q = 0; q < nodes.length; q++) {
+        const p1 = nodes[q], p2 = nodes[(q + 1) % nodes.length];
+        cells.push(p1 < N ? [p1, p2 - N] : [p2, p1 - N]);
+      }
+      const plus = cells.filter((_, q) => q % 2 === 0), minus = cells.filter((_, q) => q % 2 === 1);
+      const lo = -Math.min(...plus.map(([i, j]) => X[i][j])), hi = Math.min(...minus.map(([i, j]) => X[i][j]));
+      const slope = plus.reduce((s, [i, j]) => s + C[i][j], 0) - minus.reduce((s, [i, j]) => s + C[i][j], 0);
+      return { plus, minus, lo, hi, slope };
+    }
+    path.push(v); prev = u; u = v;
+  }
+  return null;
+}
+const applyT = (X, c, tt) => { const Y = X.map(r => r.slice());
+  c.plus.forEach(([i, j]) => Y[i][j] += tt); c.minus.forEach(([i, j]) => Y[i][j] -= tt);
+  return Y.map(r => r.map(v => Math.abs(v) < EPS ? 0 : Math.abs(v - 1) < EPS ? 1 : v)); };
+const countFrac = X => X.flat().filter(isFrac).length;
+const cellList = cs => cs.map(([i, j]) => `(d${i},r${j})`).join(" ");
+
+const m4 = { l: 44, r: 16, t: 16, b: 38 }, W4 = 420, H4 = 200;
+function draw4() {
+  const Xt = cyc ? applyT(X4, cyc, t) : X4;
+  const signs = {};
+  if (cyc) { cyc.plus.forEach(([i, j]) => signs[i + "," + j] = 1); cyc.minus.forEach(([i, j]) => signs[i + "," + j] = -1); }
+  renderMat($("m4"), Xt, C, { signs });
+  const nf = countFrac(X4), done = nf === 0;
+  $("bfind").disabled = done || !!cyc; $("bpush").disabled = !cyc; $("brun").disabled = done;
+  $("t").disabled = !cyc;
+  let g = "";
+  if (cyc) {
+    const c0 = costOf(X4), f = tt => c0 + cyc.slope * tt;
+    const ya = f(cyc.lo), yb = f(cyc.hi), lo = Math.min(ya, yb), hi = Math.max(ya, yb);
+    const nk = lo === hi ? nice(lo - 1, hi + 1) : nice(lo, hi);
+    const ax = axes(W4, H4, m4, [cyc.lo, cyc.hi], nk.dom, "t (+ cells gain t, − cells lose t)", "cost",
+      ticks(cyc.lo, cyc.hi, 5), nk.ticks);
+    g = ax.g + `<line x1="${ax.X(cyc.lo)}" y1="${ax.Y(ya)}" x2="${ax.X(cyc.hi)}" y2="${ax.Y(yb)}" style="stroke:var(--series-1);stroke-width:2"/>`;
+    g += `<line x1="${ax.X(0)}" x2="${ax.X(0)}" y1="${m4.t}" y2="${H4 - m4.b}" style="stroke:var(--border)"/>`;
+    g += `<circle cx="${ax.X(t)}" cy="${ax.Y(f(t))}" r="6" style="fill:var(--text-primary);stroke:var(--surface-1);stroke-width:2"/>`;
+    $("tval").textContent = fmt(t, 3);
+    const dir = cyc.slope < 0 ? "increase t (to " + fmt(cyc.hi, 3) + ")" : cyc.slope > 0 ? "decrease t (to " + fmt(cyc.lo, 3) + ")" : "either way, it's free";
+    $("r4").innerHTML = `cost now <b>${fmt(costOf(Xt))}</b> (started at ${fmt(startCost)})<br>` +
+      `slope = Σc(+) − Σc(−) = <b>${cyc.slope}</b>, so cost(t) = ${fmt(c0)} ${cyc.slope < 0 ? "−" : "+"} ${Math.abs(cyc.slope)}·t<br>` +
+      `t can range over [${fmt(cyc.lo, 3)}, ${fmt(cyc.hi, 3)}] before a cell hits 0<br>Downhill: ${dir}. Every row/column sum stays 1.`;
+  } else {
+    $("tval").textContent = "—";
+    g = `<text x="${W4 / 2}" y="${H4 / 2}" text-anchor="middle" font-size="13" style="fill:var(--text-muted)">${done ? "No fractional cells left: X is an assignment." : "Press “Find a cycle” to see cost along it."}</text>`;
+    if (done) {
+      const p = X4.map(r => r.findIndex(v => v > .5)), opt = Math.min(...ALL.map(q => costOf(permMat(q))));
+      $("r4").innerHTML = `<span class="ok">Reached an assignment</span>: ${p.map((j, i) => `d${i}→r${j}`).join(", ")}<br>` +
+        `cost <b>${fmt(costOf(X4))}</b> ≤ start ${fmt(startCost)}. Best possible: ${opt}.`;
+    } else {
+      $("r4").innerHTML = `cost <b>${fmt(costOf(X4))}</b> · fractional cells: <b>${nf}</b><br><span class="small">Each row/column with a fractional cell has at least two, so a cycle exists.</span>`;
+    }
+  }
+  $("s4").innerHTML = g;
+}
+function find() { cyc = findCycle(X4); if (cyc) { t = 0; const s = $("t"); s.min = cyc.lo; s.max = cyc.hi; s.step = (cyc.hi - cyc.lo) / 400 || 0.001; s.value = 0; } draw4(); }
+function push() {
+  if (!cyc) return;
+  const tb = cyc.slope < 0 ? cyc.hi : cyc.slope > 0 ? cyc.lo : cyc.hi;
+  const before = costOf(X4), nf0 = countFrac(X4);
+  X4 = applyT(X4, cyc, tb); step++;
+  const li = document.createElement("li");
+  li.innerHTML = `cycle + ${cellList(cyc.plus)} / − ${cellList(cyc.minus)}; slope ${cyc.slope}; t = ${fmt(tb, 3)}; ` +
+    `cost ${fmt(before)} → <b>${fmt(costOf(X4))}</b>; fractional cells ${nf0} → ${countFrac(X4)}`;
+  $("log").appendChild(li); cyc = null; t = 0; draw4();
+}
+function reset(X) { X4 = X; cyc = null; t = 0; startCost = costOf(X4); step = 0; $("log").innerHTML = ""; draw4(); }
+function randomStart() {
+  const k = 3 + Math.floor(Math.random() * 2), picks = new Set();
+  while (picks.size < k) picks.add(Math.floor(Math.random() * ALL.length));
+  let ws = [...picks].map(() => 1 + Math.floor(Math.random() * 6)); const s = ws.reduce((p, q) => p + q, 0);
+  const X = Array.from({ length: N }, () => Array(N).fill(0));
+  [...picks].forEach((pi, q) => ALL[pi].forEach((j, i) => X[i][j] += ws[q] / s));
+  return countFrac(X) ? X : randomStart();
+}
+$("bfind").onclick = find;
+$("bpush").onclick = push;
+$("brun").onclick = () => { for (let g = 0; g < 40 && countFrac(X4); g++) { find(); push(); } };
+$("bnew").onclick = () => reset(randomStart());
+$("breset").onclick = () => reset(EXAMPLE.map(r => r.slice()));
+$("t").addEventListener("input", e => { t = +e.target.value; draw4(); });
+const s4 = $("s4");
+const tFromEvt = e => { const p = svgX(s4, e); return cyc.lo + (p.x - m4.l) / (W4 - m4.l - m4.r) * (cyc.hi - cyc.lo); };
+s4.addEventListener("pointermove", e => { if (!cyc) return; const tt = Math.max(cyc.lo, Math.min(cyc.hi, tFromEvt(e)));
+  if (e.buttons) { t = tt; $("t").value = t; draw4(); }
+  placeTip($("tip4"), s4.parentNode, e, `t = ${fmt(tt, 3)} · cost = ${fmt(costOf(X4) + cyc.slope * tt)}`); });
+s4.addEventListener("pointerdown", e => { if (!cyc) return; s4.setPointerCapture(e.pointerId);
+  t = Math.max(cyc.lo, Math.min(cyc.hi, tFromEvt(e))); $("t").value = t; draw4(); });
+s4.addEventListener("pointerleave", () => $("tip4").style.display = "none");
+draw4();
+
+/* ---------- §6: even vs odd cycle ---------- */
+function cycleSvg(el, pts, signs, title, ok) {
+  let g = `<text x="130" y="20" text-anchor="middle" font-size="13" font-weight="600" style="fill:var(--text-primary)">${title}</text>`;
+  pts.forEach((p, k) => { const q = pts[(k + 1) % pts.length], s = signs[k];
+    const col = s > 0 ? "var(--series-3)" : "var(--series-2)", mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+    g += `<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" style="stroke:${col};stroke-width:3"/>`;
+    g += `<circle cx="${mx}" cy="${my}" r="10" style="fill:var(--surface-1);stroke:${col};stroke-width:2"/>`;
+    g += `<text x="${mx}" y="${my + 5}" text-anchor="middle" font-size="14" font-weight="700" style="fill:var(--text-primary)">${s > 0 ? "+" : "−"}</text>`; });
+  pts.forEach(p => g += `<circle cx="${p[0]}" cy="${p[1]}" r="13" style="fill:var(--surface-2);stroke:${p[3] ? "var(--bad)" : "var(--border)"};stroke-width:${p[3] ? 3 : 1.5}"/>` +
+    `<text x="${p[0]}" y="${p[1] + 4}" text-anchor="middle" font-size="12" style="fill:var(--text-primary)">${p[2]}</text>`);
+  g += `<text x="130" y="192" text-anchor="middle" font-size="12" style="fill:${ok ? "var(--good)" : "var(--bad)"}">${ok ? "✓ every node: one +, one −" : "✗ node a gets + and +"}</text>`;
+  el.innerHTML = g;
+}
+cycleSvg($("sEven"), [[70, 55, "d0"], [190, 55, "r1"], [190, 160, "d1"], [70, 160, "r0"]], [1, -1, 1, -1], "Even cycle (bipartite)", true);
+cycleSvg($("sOdd"), [[130, 50, "a", true], [205, 165, "b"], [55, 165, "c"]], [1, -1, 1], "Odd cycle (triangle)", false);
+
+/* ---------- §6: budget scatter ---------- */
+(function budget() {
+  const svg = $("sBud"), W = 620, H = 330, m = { l: 50, r: 20, t: 18, b: 42 }, BUDGET = 11;
+  const pts = ALL.map(p => ({ p, h: p.reduce((s, j, i) => s + T[i][j], 0), c: p.reduce((s, j, i) => s + C[i][j], 0) }));
+  const key = p => p.join("");
+  const A = pts.find(q => key(q.p) === "1023"), B = pts.find(q => key(q.p) === "2103"), I = pts.find(q => key(q.p) === "0123");
+  const hs = [Math.min(...pts.map(q => q.h)) - 1, Math.max(...pts.map(q => q.h)) + 1];
+  const cs = [Math.floor(Math.min(...pts.map(q => q.c)) / 5) * 5, Math.ceil(Math.max(...pts.map(q => q.c)) / 5) * 5];
+  const xt = []; for (let v = Math.ceil(hs[0]); v <= hs[1]; v += 2) xt.push(v);
+  const yt = []; for (let v = cs[0]; v <= cs[1]; v += 5) yt.push(v);
+  const ax = axes(W, H, m, hs, cs, "total hours", "total cost", xt, yt);
+  let g = ax.g;
+  g += `<rect x="${ax.X(BUDGET)}" y="${m.t}" width="${W - m.r - ax.X(BUDGET)}" height="${H - m.t - m.b}" style="fill:var(--surface-2);opacity:.7"/>`;
+  g += `<text x="${W - m.r - 6}" y="${m.t + 14}" text-anchor="end" font-size="11" style="fill:var(--text-muted)">over budget</text>`;
+  g += `<line x1="${ax.X(BUDGET)}" x2="${ax.X(BUDGET)}" y1="${m.t}" y2="${H - m.b}" style="stroke:var(--text-secondary);stroke-width:2;stroke-dasharray:5 4"/>`;
+  g += `<text x="${ax.X(BUDGET) + 5}" y="${H - m.b - 6}" font-size="11" style="fill:var(--text-secondary)">11 h</text>`;
+  g += `<line x1="${ax.X(A.h)}" y1="${ax.Y(A.c)}" x2="${ax.X(B.h)}" y2="${ax.Y(B.c)}" style="stroke:var(--text-secondary);stroke-width:1.5;stroke-dasharray:2 3"/>`;
+  const col = q => q === A ? "var(--series-1)" : q === B ? "var(--series-2)" : q === I ? "var(--series-3)" : "var(--text-muted)";
+  // draw in stacking order: others first
+  [...pts.filter(q => q !== A && q !== B && q !== I), A, B, I].forEach(q => {
+    const hl = q === A || q === B || q === I;
+    g += `<circle class="pt" data-k="${key(q.p)}" cx="${ax.X(q.h)}" cy="${ax.Y(q.c)}" r="${hl ? 6 : 4.5}" style="fill:${col(q)};stroke:var(--surface-1);stroke-width:2;opacity:${hl ? 1 : .55}"/>`;
+  });
+  const lx = ax.X(BUDGET), ly = ax.Y((A.c + B.c) / 2);
+  g += `<rect x="${lx - 6}" y="${ly - 6}" width="12" height="12" transform="rotate(45 ${lx} ${ly})" style="fill:var(--text-primary);stroke:var(--surface-1);stroke-width:2"/>`;
+  const lab = (x, y, s, anc = "start") => g += `<text x="${x}" y="${y}" text-anchor="${anc}" font-size="12" style="fill:var(--text-primary)">${s}</text>`;
+  lab(ax.X(A.h) + 9, ax.Y(A.c) + 4, `A  (${A.h} h, cost ${A.c})`);
+  lab(ax.X(B.h) + 4, ax.Y(B.c) - 12, `B  (${B.h} h, cost ${B.c})`);
+  lab(ax.X(I.h) - 9, ax.Y(I.c) + 16, `best integer (${I.h} h, ${I.c})`, "end");
+  lab(lx + 10, ly - 8, `LP: ½A + ½B (11 h, 16.5)`);
+  svg.innerHTML = g;
+  const tip = $("tipB");
+  svg.addEventListener("pointermove", e => {
+    const p = svgX(svg, e); let best = null, bd = 1e9;
+    pts.forEach(q => { const d = Math.hypot(ax.X(q.h) - p.x, ax.Y(q.c) - p.y); if (d < bd) { bd = d; best = q; } });
+    if (bd < 14) placeTip(tip, svg.parentNode, e, `${best.p.map((j, i) => `d${i}→r${j}`).join(", ")}<br>${best.h} h · cost ${best.c}${best.h <= BUDGET ? "" : " · over budget"}`);
+    else tip.style.display = "none";
+  });
+  svg.addEventListener("pointerleave", () => tip.style.display = "none");
+})();
+/* ---------- §5: incidence matrix A ---------- */
+(function incidence() {
+  let n = 2, hotCol = -1;
+  const tbl = $("incA"), svg = $("sK"), cap = $("incCap");
+  const sub = k => String(k).split("").map(d => "₀₁₂₃₄₅₆₇₈₉"[d]).join("");
+  function draw() {
+    const cols = [];
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) cols.push([i, j]);
+    const rows = [...Array(n).keys()].map(i => ["d" + i, (c) => c[0] === i]).concat([...Array(n).keys()].map(j => ["r" + j, (c) => c[1] === j]));
+    let h = "<tr><th></th>" + cols.map(([i, j], k) => `<th data-c="${k}" class="${k === hotCol ? "hot" : ""}">x${sub(i)}${sub(j)}</th>`).join("") + "</tr>";
+    rows.forEach(([nm, f], r) => {
+      h += `<tr class="${r === n ? "gap" : ""}"><th class="rh">${r < n ? "driver " : "route "}${nm.slice(1)}</th>` +
+        cols.map((c, k) => `<td data-c="${k}" class="${f(c) ? "one" : ""} ${k === hotCol ? "hot" : ""}">${f(c) ? 1 : 0}</td>`).join("") + "</tr>";
+    });
+    tbl.innerHTML = h;
+    // bipartite graph
+    const W = 260, H = 230, top = 30, bot = H - 20, yy = k => n === 1 ? (top + bot) / 2 : top + k * (bot - top) / (n - 1);
+    let g = `<text x="50" y="16" text-anchor="middle" font-size="11" style="fill:var(--text-muted)">drivers</text><text x="210" y="16" text-anchor="middle" font-size="11" style="fill:var(--text-muted)">routes</text>`;
+    cols.forEach(([i, j], k) => { const hot = k === hotCol;
+      g += `<line x1="62" y1="${yy(i)}" x2="198" y2="${yy(j)}" style="stroke:${hot ? "var(--series-2)" : "var(--border)"};stroke-width:${hot ? 3 : 1.5}"/>`; });
+    for (let k = 0; k < n; k++) {
+      const hd = hotCol >= 0 && cols[hotCol][0] === k, hr = hotCol >= 0 && cols[hotCol][1] === k;
+      g += `<circle cx="50" cy="${yy(k)}" r="13" style="fill:var(--surface-2);stroke:${hd ? "var(--series-2)" : "var(--border)"};stroke-width:${hd ? 3 : 1.5}"/><text x="50" y="${yy(k) + 4}" text-anchor="middle" font-size="11" style="fill:var(--text-primary)">d${k}</text>`;
+      g += `<circle cx="210" cy="${yy(k)}" r="13" style="fill:var(--surface-2);stroke:${hr ? "var(--series-2)" : "var(--border)"};stroke-width:${hr ? 3 : 1.5}"/><text x="210" y="${yy(k) + 4}" text-anchor="middle" font-size="11" style="fill:var(--text-primary)">r${k}</text>`;
+    }
+    svg.innerHTML = g;
+    cap.innerHTML = `n = ${n}: A is <b>${2 * n} × ${n * n}</b> (${n} driver rows + ${n} route rows; ${n * n} edge columns), rank ${2 * n - 1}. ` +
+      (hotCol >= 0 ? `Column x${sub(cols[hotCol][0])}${sub(cols[hotCol][1])} = edge driver ${cols[hotCol][0]} — route ${cols[hotCol][1]}: its two 1s are in row "driver ${cols[hotCol][0]}" and row "route ${cols[hotCol][1]}".` : "");
+  }
+  tbl.addEventListener("pointerover", e => { const c = e.target.closest("[data-c]"); if (c && +c.dataset.c !== hotCol) { hotCol = +c.dataset.c; draw(); } });
+  tbl.addEventListener("pointerleave", () => { hotCol = -1; draw(); });
+  document.querySelectorAll(".nbtn").forEach(b => b.onclick = () => {
+    n = +b.dataset.n; hotCol = -1; document.querySelectorAll(".nbtn").forEach(x => x.classList.toggle("primary", x === b)); draw(); });
+  draw();
+})();
+})();
+</script>
+</body>
+</html>
