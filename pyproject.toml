@@ -1,0 +1,16 @@
+[project]
+name = "lp-course"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = [
+    "cvxpy==1.9.3",
+    "gilp==2.1.0",
+    "gurobipy-pandas==1.3.1",
+    "ipykernel==7.4.0",
+    "matplotlib==3.11.2",
+    "ortools==9.15.6755",
+    "pip==26.0.1",
+    "pulp==4.3.1",
+    "pyomo==6.11.0",
+    "simple-simplex==0.0.3",
+]
